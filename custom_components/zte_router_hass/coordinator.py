@@ -20,7 +20,13 @@ from .const import (
     KEY_DEVICE,
     KEY_LAN_DEVICES,
 )
-from .zte_client import ZTEAuthError, ZTECommandError, ZTEConnectionError, ZTERouterClient
+from .zte_client import (
+    ZTEAuthError,
+    ZTECommandError,
+    ZTEConnectionError,
+    ZTESessionYielded,
+    ZTERouterClient,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -77,6 +83,15 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             data = dict(self.data or {})
             data.update(fast)
             return data
+        except ZTESessionYielded as err:
+            # 宽限期内会话被浏览器/App 占用：保持上次数据、实体不 unavailable，
+            # 也不抢登。宽限期结束后客户端会自行重登恢复轮询。
+            if self.data is None:
+                raise UpdateFailed(
+                    f"Session yielded during initial refresh: {err}"
+                ) from err
+            _LOGGER.debug("Session yielded during grace period: %s", err)
+            return dict(self.data)
         except ZTEAuthError as err:
             raise UpdateFailed(f"Authentication error: {err}") from err
         except (ZTEConnectionError, ZTECommandError) as err:

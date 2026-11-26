@@ -27,6 +27,11 @@ MAX_SCAN_INTERVAL = 600
 # topology) are refreshed on their own interval (seconds), configurable.
 DEFAULT_FULL_INTERVAL = 30
 
+# After a successful login, yield the single admin session to another client
+# (browser / ZTE app) for this long instead of immediately re-logging in and
+# kicking it back out. Same strategy as our headless collector's RECLAIM_GRACE.
+RECLAIM_GRACE = 360
+
 UPDATE_INTERVAL = timedelta(seconds=DEFAULT_SCAN_INTERVAL)
 
 # coordinator data keys

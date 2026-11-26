@@ -3,6 +3,8 @@
 > 基线 commit `f1dcbdc`（上游 v1.0.2，2026-11-08）。
 > 本地维护改动见 [FORK_NOTES.md](FORK_NOTES.md)。上游停更后由本仓库继续维护；
 > 设备协议细节参考主项目 `zte_collector/README.md`（同一台 BE5100 Pro+ 无头采集方案）。
+> **v1.0.4 起增加自动避让**：检测到浏览器/App 占用管理会话后 360s 内不抢登，
+> 保持旧数据；宽限期结束自动重登，不再与用户互踢。
 
 <div align="center">
 

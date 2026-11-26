@@ -24,8 +24,26 @@
 3. **访客 Wi-Fi 双频同密码**：上游把 2.4G/5G 访客网密码一起改，按本机固件语义
    属于正确行为（双频合一），不修改。
 
-## 后续维护要点
+## v1.0.4（本地维护第二版，2026-11-26）
 
+**自动避让（对应上游问题 3：单管理会话互踢）**
+
+- 登录成功后 `RECLAIM_GRACE = 360s`（`const.py`）：
+  - 宽限期内数据接口发现会话被顶（返回登录页）→ 抛 `ZTESessionYielded`，
+    **不抢登**；coordinator 捕获后保留上次数据，实体不 unavailable
+  - 宽限期结束 → 下次轮询自动重登接管，并重新开始一个新的 360s 宽限期
+  - 日志：进入避让/结束避让各只打一条 info（不每 5 秒刷屏）
+  - 显式写操作（Wi‑Fi 开关等）刷新 token 时绕过避让（`allow_yield=False`），
+    保证用户主动下发指令仍能执行
+- 新增 3 项回归测试：期内不抢登、期满重登、写操作绕过；现共 10 项全绿
+
+这样即便用户打开路由器后台/手机 App，集成也会让出最多 6 分钟，
+退出后自动恢复，而不是每 5 秒互踢一次。
+
+## 维护规则
+
+- **永不向上游提交 Pull Request**（用户 2026-11-26 明确指示）。上游提交只作为参考，
+  需要时由我们自行 cherry-pick 到本 fork，不回灌、不提 PR、不开上游 issue。
 - HA 大版本升级时检查 config entry / entity / coordinator / translations API 的 breaking changes
 - 上游若有新提交，评估后 cherry-pick；本地改动保持最小以便合并
 - 运行测试：`python -m unittest discover -s tests -v`（仅需要 requests + cryptography，无需 HA / pytest）

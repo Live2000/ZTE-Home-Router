@@ -8,15 +8,26 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import sys
+import time
+import types
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_CLIENT = os.path.join(
-    _HERE, "..", "custom_components", "zte_router_hass", "zte_client.py"
+_PKG_DIR = os.path.abspath(
+    os.path.join(_HERE, "..", "custom_components", "zte_router_hass")
 )
-_spec = importlib.util.spec_from_file_location("zte_client", _CLIENT)
+_CLIENT = os.path.join(_PKG_DIR, "zte_client.py")
+# 以包名加载，保证 zte_client 的 `from .const import ...` 可解析
+_pkg = types.ModuleType("zte_router_hass")
+_pkg.__path__ = [_PKG_DIR]
+sys.modules.setdefault("zte_router_hass", _pkg)
+_spec = importlib.util.spec_from_file_location(
+    "zte_router_hass.zte_client", _CLIENT
+)
 zte_client = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = zte_client
 _spec.loader.exec_module(zte_client)
 
 SAMPLE_XML = """<?xml version="1.0" encoding="utf-8"?>
@@ -85,6 +96,67 @@ class TestDecodeBody(unittest.TestCase):
         with patch.object(self.client._session, "close") as mock_close:
             self.client.close()
             mock_close.assert_called_once()
+
+
+class TestReclaimGrace(unittest.TestCase):
+    """回归测试：检测到别的客户端登录后自动避让，不和浏览器互踢。"""
+
+    def setUp(self) -> None:
+        self.client = zte_client.ZTERouterClient(
+            host="192.168.1.2", username="admin", password="pw"
+        )
+
+    def tearDown(self) -> None:
+        self.client.close()
+
+    @staticmethod
+    def _html_response() -> MagicMock:
+        resp = MagicMock()
+        resp.text = "<!DOCTYPE html><html>login page</html>"
+        return resp
+
+    @staticmethod
+    def _ok_response() -> MagicMock:
+        resp = MagicMock()
+        resp.text = SAMPLE_XML
+        return resp
+
+    def test_yields_within_grace_without_relogin(self) -> None:
+        self.client._last_login_at = time.monotonic()
+        with patch.object(self.client._session, "get",
+                          return_value=self._html_response()) as mock_get, \
+             patch.object(self.client, "login",
+                          side_effect=AssertionError("must NOT re-login")):
+            with self.assertRaises(zte_client.ZTESessionYielded):
+                self.client._get("vue_client_data")
+        self.assertTrue(self.client._yield_active)
+        self.assertEqual(mock_get.call_count, 1)  # 只试探一次，不重登重试
+
+    def test_reclaims_after_grace(self) -> None:
+        self.client._last_login_at = (
+            time.monotonic() - zte_client.RECLAIM_GRACE - 1
+        )
+        self.client._yield_active = True
+        with patch.object(
+            self.client._session, "get",
+            side_effect=[self._html_response(), self._ok_response()],
+        ) as mock_get, patch.object(self.client, "login") as mock_login:
+            parsed = self.client._get("vue_client_data")
+        mock_login.assert_called_once()
+        self.assertEqual(mock_get.call_count, 2)  # 登录页 → 重登 → 重试
+        self.assertFalse(self.client._yield_active)
+        self.assertEqual(len(parsed["instances"]), 2)
+
+    def test_write_token_refresh_bypasses_grace(self) -> None:
+        # 显式控制指令需要真实会话：即使处于宽限期，写前刷新 token 仍重登
+        self.client._last_login_at = time.monotonic()
+        with patch.object(
+            self.client._session, "get",
+            side_effect=[self._html_response(), self._ok_response()],
+        ) as mock_get, patch.object(self.client, "login") as mock_login:
+            self.client._refresh_token()
+        mock_login.assert_called_once()
+        self.assertEqual(mock_get.call_count, 2)
 
 
 if __name__ == "__main__":

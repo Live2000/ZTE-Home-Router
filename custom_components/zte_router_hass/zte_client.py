@@ -53,6 +53,8 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import padding as asym_padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+from .const import RECLAIM_GRACE
+
 _LOGGER = logging.getLogger(__name__)
 
 # RSA public key embedded in the router's web UI (app.*.js -> encodeKey)
@@ -129,6 +131,15 @@ class ZTECommandError(Exception):
     """The router rejected a command."""
 
 
+class ZTESessionYielded(Exception):
+    """Session was taken over by another admin; polling yields during grace.
+
+    Data endpoints returned the login page. Re-logging in would kick the
+    other client out, so during RECLAIM_GRACE we skip this poll instead and
+    let the coordinator keep the last known values (entities stay available).
+    """
+
+
 def _rand_digits(n: int = 16) -> str:
     """Random 16-digit string, mirroring JS randomNum(16)."""
     return "".join(str(random.randint(0, 9)) for _ in range(n))
@@ -176,6 +187,10 @@ class ZTERouterClient:
         # response first. See _refresh_token().
         self._token_from_login = False
         self._logged_in = False
+        # 自动避让：登录成功后 RECLAIM_GRACE 秒内若发现会话被别的客户端顶掉，
+        # 只跳过本轮轮询，不重登（避免和浏览器互踢）
+        self._last_login_at = 0.0
+        self._yield_active = False
         # RLock: every HTTP round trip (GET/POST) is serialized, including the
         # token rotation done by the response hook and any re-login retries.
         # The router rotates X_XSRF_TOKEN on EVERY response, so a control
@@ -239,13 +254,35 @@ class ZTERouterClient:
     def _is_html(self, text: str) -> bool:
         return bool(re.match(r"\s*(<!DOCTYPE|<html)", text, re.I))
 
-    def _get(self, tag: str, rtype: str = T_VUE) -> dict[str, Any]:
+    def _in_reclaim_grace(self) -> bool:
+        """是否处于成功登录后的避让宽限期。"""
+        return (self._last_login_at > 0
+                and time.monotonic() - self._last_login_at < RECLAIM_GRACE)
+
+    def _get(self, tag: str, rtype: str = T_VUE,
+             allow_yield: bool = True) -> dict[str, Any]:
         url = f"{self.base_url}/?_type={rtype}&_tag={tag}&_={int(time.time() * 1000)}"
         with self._lock:
             response = self._session.get(url, timeout=self.timeout)
             text = response.text
             if self._is_html(text):
-                # session lost -> re-login once
+                # 会话被顶掉：宽限期内只避让，不抢登（否则把刚登录的浏览器踢掉）
+                if allow_yield and self._in_reclaim_grace():
+                    if not self._yield_active:
+                        _LOGGER.info(
+                            "Another admin client took over the session; "
+                            "yielding for up to %ds (no re-login)", RECLAIM_GRACE
+                        )
+                        self._yield_active = True
+                    raise ZTESessionYielded(
+                        f"GET {tag} returned login page during reclaim grace period"
+                    )
+                # 宽限期已过（或显式要求重登）：正常重新登录一次
+                if self._yield_active:
+                    _LOGGER.info(
+                        "Reclaim grace period ended — re-logging in to resume polling"
+                    )
+                    self._yield_active = False
                 _LOGGER.debug("Session lost while GET %s, re-logging in", tag)
                 self.login()
                 response = self._session.get(url, timeout=self.timeout)
@@ -348,6 +385,8 @@ class ZTERouterClient:
                 raise ZTEAuthError("Login failed, check username/password")
             self._logged_in = True
             self._token_from_login = True
+            self._last_login_at = time.monotonic()
+            self._yield_active = False
             _LOGGER.debug("Logged in to %s", self.host)
 
     def _refresh_token(self) -> None:
@@ -358,7 +397,7 @@ class ZTERouterClient:
         response is rejected with ``-1452``. Any GET rotates it.
         """
         try:
-            self._get(TAG_HEARTBEAT)
+            self._get(TAG_HEARTBEAT, allow_yield=False)  # 写操作需要真实会话，不避让
         except (ZTEConnectionError, requests.RequestException) as err:
             _LOGGER.debug("Token refresh failed, keeping current token: %s", err)
             return
