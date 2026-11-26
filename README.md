@@ -1,3 +1,9 @@
+> **Fork 维护说明（Live2000）**
+> 本仓库 fork 自 [MarcPolaris/ZTE-Home-Router](https://github.com/MarcPolaris/ZTE-Home-Router)（MIT），
+> 基线 commit `f1dcbdc`（上游 v1.0.2，2026-11-08）。
+> 本地维护改动见 [FORK_NOTES.md](FORK_NOTES.md)。上游停更后由本仓库继续维护；
+> 设备协议细节参考主项目 `zte_collector/README.md`（同一台 BE5100 Pro+ 无头采集方案）。
+
 <div align="center">
 
 # ZTE Home Router

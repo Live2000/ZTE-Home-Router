@@ -44,7 +44,10 @@ async def validate_input(hass, data):
         username=data[CONF_USERNAME],
         password=data[CONF_PASSWORD],
     )
-    info = await hass.async_add_executor_job(client.get_device_info)
+    try:
+        info = await hass.async_add_executor_job(client.get_device_info)
+    finally:
+        await hass.async_add_executor_job(client.close)
     return {
         "serial_number": info.get("serial_number") or data[CONF_HOST],
         "model": info.get("model") or "ZTE Router",

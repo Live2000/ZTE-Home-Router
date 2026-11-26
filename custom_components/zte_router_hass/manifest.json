@@ -5,10 +5,10 @@
     "@MarcPolaris"
   ],
   "config_flow": true,
-  "documentation": "https://github.com/MarcPolaris/ZTE-Home-Router",
+  "documentation": "https://github.com/Live2000/ZTE-Home-Router",
   "integration_type": "hub",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/MarcPolaris/ZTE-Home-Router/issues",
+  "issue_tracker": "https://github.com/Live2000/ZTE-Home-Router/issues",
   "loggers": [
     "zte_router_hass"
   ],
@@ -16,5 +16,5 @@
     "requests>=2.25.1",
     "cryptography>=3.4"
   ],
-  "version": "1.0.2"
+  "version": "1.0.3"
 }

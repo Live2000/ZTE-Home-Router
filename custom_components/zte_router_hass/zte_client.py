@@ -183,6 +183,14 @@ class ZTERouterClient:
         # stale _sessionTOKEN and fail with -1452 ("页面过期").
         self._lock = threading.RLock()
 
+    def close(self) -> None:
+        """Close the underlying requests session.
+
+        HA calls this on config-entry unload (and config-flow validation)
+        so repeated reloads do not leak TCP connections.
+        """
+        self._session.close()
+
     # ------------------------------------------------------------------
     # low level helpers
     # ------------------------------------------------------------------
