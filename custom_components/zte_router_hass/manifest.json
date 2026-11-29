@@ -2,7 +2,7 @@
   "domain": "zte_router_hass",
   "name": "ZTE Home Router",
   "codeowners": [
-    "@MarcPolaris"
+    "@Live2000"
   ],
   "config_flow": true,
   "documentation": "https://github.com/Live2000/ZTE-Home-Router",
