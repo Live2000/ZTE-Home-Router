@@ -40,6 +40,20 @@
 这样即便用户打开路由器后台/手机 App，集成也会让出最多 6 分钟，
 退出后自动恢复，而不是每 5 秒互踢一次。
 
+## v1.0.5（本地维护第三版，2026-11-30）
+
+**device_tracker 状态改为「在线 / 离线」**
+
+- `ZTEDeviceTracker` 覆盖 `state` 属性（`BaseScannerEntity.state` 不是 `@final`），
+  返回 `"在线"` / `"离线"`，不再使用基类的 `home` / `not_home`
+- `is_connected`、`state_attributes`、`source_type`、unique_id 全部不动，
+  连接判定和设备归属逻辑保持原样
+- 原因：固定设备（路由器/光猫/电脑/家电）没有“位置”语义，显示“在家/离家”不准确；
+  真正的位置判断由用户自动化负责，卡片只反映连接状态
+- 已确认无自动化依赖这些 tracker 的 `home` 状态（仅 area 归属引用），
+  但 HA 内置的 `device_tracker.is_on()` helper 按 `STATE_HOME` 判断，改后不再适用
+- 历史记录中的状态文字从「在家/不在家」变为「在线/离线」
+
 ## 维护规则
 
 - **永不向上游提交 Pull Request**（用户 2026-11-26 明确指示）。上游提交只作为参考，

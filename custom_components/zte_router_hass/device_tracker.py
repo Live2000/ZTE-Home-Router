@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, override
 
 from homeassistant.components.device_tracker import ScannerEntity
 from homeassistant.const import EntityCategory
@@ -119,3 +119,9 @@ class ZTEDeviceTracker(CoordinatorEntity[ZTEDataUpdateCoordinator], ScannerEntit
     def is_connected(self) -> bool:
         device = self._current_device()
         return bool(device and device.get("active"))
+
+    @property
+    @override
+    def state(self) -> str:
+        """Return online/offline instead of home/not_home for LAN devices."""
+        return "在线" if self.is_connected else "离线"
