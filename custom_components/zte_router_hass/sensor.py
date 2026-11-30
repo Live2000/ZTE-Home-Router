@@ -73,7 +73,7 @@ SENSORS: tuple[ZTESensorDescription, ...] = (
         translation_key="wan_rx_bytes",
         name="WAN 接收流量",
         device_class=SensorDeviceClass.DATA_SIZE,
-        state_class=SensorStateClass.TOTAL,
+        state_class=SensorStateClass.TOTAL_INCREASING,
         native_unit_of_measurement=UnitOfInformation.GIGABYTES,
         value_fn=lambda d: round(
             (dig(d, "wan", "wan1", "rx_bytes") or 0) / 1024**3, 3
@@ -84,7 +84,7 @@ SENSORS: tuple[ZTESensorDescription, ...] = (
         translation_key="wan_tx_bytes",
         name="WAN 发送流量",
         device_class=SensorDeviceClass.DATA_SIZE,
-        state_class=SensorStateClass.TOTAL,
+        state_class=SensorStateClass.TOTAL_INCREASING,
         native_unit_of_measurement=UnitOfInformation.GIGABYTES,
         value_fn=lambda d: round(
             (dig(d, "wan", "wan1", "tx_bytes") or 0) / 1024**3, 3

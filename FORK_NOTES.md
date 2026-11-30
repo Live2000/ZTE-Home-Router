@@ -54,6 +54,16 @@
   但 HA 内置的 `device_tracker.is_on()` helper 按 `STATE_HOME` 判断，改后不再适用
 - 历史记录中的状态文字从「在家/不在家」变为「在线/离线」
 
+## v1.0.6（本地维护第四版，2026-11-30）
+
+**WAN 流量传感器 state_class 修正**
+
+- `wan_rx_bytes` / `wan_tx_bytes` 的 `state_class` 从 `TOTAL` 改为 `TOTAL_INCREASING`
+- 原因：路由器重启后累计流量归零，`TOTAL` 语义下 HA 认为合法变化，`statistics-graph`
+  的 `change` 统计会记成巨大的负数（日流量柱状图出现 -2GB 之类的假数据）
+- `TOTAL_INCREASING` 让 HA 识别归零是重置而非真实下降，`change` 统计自动忽略
+- 已有的历史负数柱子不会回改，随 7 天窗口滚出
+
 ## 维护规则
 
 - **永不向上游提交 Pull Request**（用户 2026-11-26 明确指示）。上游提交只作为参考，
