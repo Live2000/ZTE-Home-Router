@@ -149,7 +149,7 @@ WEB_CONFIG_KEYS = (
 WEB_ONLY_FIELDS: dict[str, tuple[str, ...]] = {
     "wan": (
         "wan1.mac_address", "wan1.dns3", "wan1.wan_uptime_seconds",
-        "ipv6.global_address", "ipv6.lla", "ipv6.gateway",
+        "ipv6.global_address", "ipv6.gateway",
     ),
     "wifi_timer": ("start", "end"),
 }
@@ -276,7 +276,10 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "connection_status": wan_status,
                     "connection_type": wan_type,
                 }.items() if v is not None},
-                "ipv6": {"connection_status": ipv6_status} if ipv6_status else {},
+                "ipv6": {k: v for k, v in {
+                    "connection_status": ipv6_status,
+                    "lla": snapshot.get("ipv6_lla"),
+                }.items() if v is not None} if ipv6_status or snapshot.get("ipv6_lla") else {},
             },
             "summary": {k: v for k, v in {
                 "wan_down_rate": f"{int(down)} Kbps" if has_prev else None,

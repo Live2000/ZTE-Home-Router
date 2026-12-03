@@ -6,7 +6,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41BDF5.svg)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-1.0.26-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
+[![Version](https://img.shields.io/badge/version-1.0.27-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Live2000&repository=ZTE-Home-Router&category=integration)
@@ -43,7 +43,8 @@
 
 | 版本 | 改动 |
 | :-- | :-- |
-| **v1.0.26**（当前） | **WAN 连接时长改由 Telnet 直接算**：从 `pppd` 进程 `/proc/<pid>/stat` 推导 PPPoE 会话秒数，绕开固件假 `OnLineTime` 和 Web 会话占用；Web 仍只作为兜底。 |
+| **v1.0.27**（当前） | **IPv6 LLA 改由 Telnet 直接算**：从 `/proc/net/if_inet6` 取首个非回退链路本地地址，替代 Web 在 IPv6 未配置时的 unknown。 |
+| **v1.0.26** | **WAN 连接时长改由 Telnet 直接算**：从 `pppd` 进程 `/proc/<pid>/stat` 推导 PPPoE 会话秒数，绕开固件假 `OnLineTime` 和 Web 会话占用；Web 仍只作为兜底。 |
 | **v1.0.25** | **修掉两个实测残留**：`device_tracker` 恢复实体注册表里以 MAC 作为 `unique_id` 的旧终端；WAN 定点补数不再被 `get_wan_status` 的数字解析异常打断，异常也会写入 `web_debug`。 |
 | **v1.0.24** | **把 WAN 补数路径做成可观测**：`WAN 连接时长` 属性增加 `missing_web_fields` / `monotonic` / `last_targeted_probe`，直接显示定点补数代码是否进入、为什么没进入。 |
 | **v1.0.23** | **兜底恢复旧终端实体并暴露 WAN 诊断**：设备跟踪器从 HA 实体注册表恢复设备映射里已不存在的旧终端，显示「离线」；WAN 连接时长实体增加 `raw_wan_uptime_seconds` / `web_debug` 属性，便于直接定位 Web 补数失败原因。 |

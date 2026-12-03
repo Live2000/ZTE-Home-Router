@@ -127,6 +127,21 @@ def parse_uptime(text: str) -> float | None:
     return float(match.group(1)) if match else None
 
 
+def parse_inet6_lla(text: str) -> str | None:
+    """``/proc/net/if_inet6`` → 首个非回退 IPv6 链路本地地址。"""
+    for line in (text or '').splitlines():
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        raw = parts[0]
+        if len(raw) != 32 or not re.fullmatch(r'[0-9a-f]{32}', raw, re.I):
+            continue
+        if raw == '0' * 32 or parts[1] == 'lo':
+            continue
+        return ':'.join(raw[i:i + 4] for i in range(0, 32, 4))
+    return None
+
+
 def parse_ppp_uptime(stat_text: str, uptime: float | None) -> float | None:
     """``pppd`` 的 ``/proc/<pid>/stat`` + ``/proc/uptime`` → PPPoE 会话秒数。
 
@@ -580,7 +595,8 @@ def collect(session: TelnetSession, full: bool = False,
         extra.extend(['sendcmd 1 DB pf WLANCfg', 'cat /var/tmp/dbtable'])
         extra.extend(['cat /proc/zte/verinfo/softVersion',
                       'cat /proc/zte/verinfo/hardVersion',
-                      'cat /proc/zte/verinfo/verdate', 'date'])
+                      'cat /proc/zte/verinfo/verdate',
+                      'cat /proc/net/if_inet6', 'date'])
         if caps.get('has_switchtst'):
             extra.extend(f'switchtst -gpstatics {port}' for port in switch_ports)
 
@@ -610,6 +626,7 @@ def collect(session: TelnetSession, full: bool = False,
     }
 
     snapshot['if_status'] = parse_db_table(outputs.get('sendcmd 1 DB p InterfaceStatus', ''))
+    snapshot['ipv6_lla'] = parse_inet6_lla(outputs.get('cat /proc/net/if_inet6', ''))
     snapshot['iwconfig'] = parse_iwconfig(outputs.get('iwconfig', ''))
     snapshot['ppp_uptime'] = parse_ppp_uptime(
         outputs.get("pid=$(ps | grep pppd | awk '{print $1}' | sed -n '1p'); echo PID=$pid; cat /proc/$pid/stat", ''),
