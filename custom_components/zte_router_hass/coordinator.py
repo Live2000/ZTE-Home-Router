@@ -20,6 +20,7 @@ from .const import (
     KEY_DEVICE,
     KEY_LAN_DEVICES,
 )
+from .alerts import ALERT_EVENT, evaluate as evaluate_alerts
 from .telnet_client import TelnetError, TelnetSession, collect as telnet_collect
 from .telnet_payload import to_clients, to_lan_devices
 from .zte_client import (
@@ -54,10 +55,13 @@ def _kbps(prev: int | None, cur: int | None, seconds: float) -> float:
 
 
 # 这些 key 来自 Web 且 telnet 无法提供，慢周期刷新时只合并它们
+# telnet 已覆盖：dmz / ddns / qos / wifi_timer / system / roam / portfw /
+# pctrl / device.mesh_enabled / dual_wan；这里只剩它拿不到的
 WEB_CONFIG_KEYS = (
-    "device", "wifi", "guest_wifi", "wifi_compat", "system", "wifi_radio",
-    "wifi_timer", "topology", "roam", "dmz", "ddns", "qos", "ntp", "band",
-    "portfw", "pctrl", "fwver", "ports",
+    "device", "wifi", "guest_wifi", "wifi_compat", "wifi_radio", "topology",
+    "ntp", "band", "fwver", "ports", "wan", "summary",
+    # Web 运行时结构，DB 无一致来源，保留 Web
+    "roam", "portfw", "pctrl",
 )
 
 
@@ -85,6 +89,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.telnet = telnet
         self.device_map = device_map
         self._previous_telnet: dict[str, Any] | None = None
+        self._alert_fired: dict[str, float] = {}
         self._cycle = 0
         # Telnet 主力模式：Web 只在慢周期访问一次（配置类实体），默认 300s；
         # Web 主力模式：保持原来的 30s。
@@ -126,6 +131,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         down = _kbps(prev_ppp.get("rx_bytes"), ppp.get("rx_bytes"), seconds)
         up = _kbps(prev_ppp.get("tx_bytes"), ppp.get("tx_bytes"), seconds)
 
+        config = snapshot.get('config') or {}
         payload = {
             KEY_LAN_DEVICES: to_lan_devices(snapshot, self.device_map, self._previous_telnet),
             "clients": to_clients(snapshot, self.device_map, self._previous_telnet),
@@ -142,6 +148,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "wan_down_rate": f"{int(down)} Kbps" if down else None,
                 "wan_up_rate": f"{int(up)} Kbps" if up else None,
             },
+            **config,
             "telnet": {
                 "uptime": snapshot.get("uptime"),
                 "temperature": snapshot.get("temperature"),
@@ -153,9 +160,30 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "radios": snapshot.get("radios") or {},
             },
         }
+        self._emit_alerts(snapshot)
         self._previous_telnet = snapshot
         _LOGGER.debug("Telnet served %d devices", len(payload[KEY_LAN_DEVICES]))
         return payload
+
+    def _emit_alerts(self, snapshot: dict[str, Any]) -> None:
+        """评估阈值告警：发事件 + 持久通知（带冷却）。"""
+        try:
+            alerts = evaluate_alerts(self._previous_telnet, snapshot,
+                                     snapshot.get("ts") or 0, self._alert_fired)
+        except Exception as err:  # noqa: BLE001 - 告警不能影响采集
+            _LOGGER.debug("Alert evaluation failed: %s", err)
+            return
+        for alert in alerts:
+            _LOGGER.warning("路由器告警：%s", alert["message"])
+            self.hass.bus.async_fire(ALERT_EVENT, alert)
+            try:
+                from homeassistant.components import persistent_notification
+                persistent_notification.async_create(
+                    self.hass, alert["message"],
+                    title="ZTE 路由器告警", notification_id=f"zte_router_{alert['type']}",
+                )
+            except Exception:  # noqa: BLE001
+                pass
 
     async def _telnet_primary_update(self) -> dict[str, Any]:
         """Telnet 主力：每轮只走 telnet，Web 仅在慢周期刷一次配置类数据。"""

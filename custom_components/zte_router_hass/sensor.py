@@ -665,6 +665,15 @@ async def async_setup_entry(
     )
 
 
+# 这些实体完全依赖 Telnet；取不到数据时显示 unavailable 而不是 0
+TELNET_ONLY_KEYS = frozenset({
+    "nat_sessions", "cpu_core_1", "cpu_core_2", "wifi_2g_errors", "wifi_5g_errors",
+    "board_temperature",
+    "lan1_rx_bytes", "lan1_tx_bytes", "lan2_rx_bytes", "lan2_tx_bytes",
+    "lan3_rx_bytes", "lan3_tx_bytes",
+})
+
+
 class ZTESensor(ZTEEntity, SensorEntity):
     """Representation of a ZTE router sensor."""
 
@@ -691,6 +700,15 @@ class ZTESensor(ZTEEntity, SensorEntity):
     @property
     def native_value(self) -> datetime | str | float | int | None:
         return self.entity_description.value_fn(self.coordinator.data)
+
+    @property
+    def available(self) -> bool:
+        if not super().available:
+            return False
+        if self.entity_description.key in TELNET_ONLY_KEYS:
+            # 固件缺少 switchtst / hostapd / tempsensor 时，取值为 None → 不可用
+            return self.native_value is not None
+        return True
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

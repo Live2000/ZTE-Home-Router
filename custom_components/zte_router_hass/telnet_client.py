@@ -406,6 +406,50 @@ def build_clients(access_dev: list[dict[str, str]],
     return clients
 
 
+CONFIG_TABLES = (
+    'FWDMZ', 'DDNSClient', 'QOSBasic', 'WlanTimeCfg', 'LedTimerCfg',
+    'AutoReboot', 'MultiAPMaster', 'ParentControlGroup', 'PortControl',
+    'P1905DeviceInfo', 'dualWan',
+)
+
+
+def parse_config(outputs: dict[str, str]) -> dict[str, Any]:
+    """把配置类 DB 表解析成集成内部使用的形状（与 Web 的 key 对齐）。"""
+    def table(name: str) -> list[dict[str, str]]:
+        return parse_db_table(outputs.get(f'sendcmd 1 DB p {name}', ''))
+
+    def flag(rows: list[dict[str, str]], key: str) -> bool:
+        return bool(rows) and (rows[0].get(key) or '0') == '1'
+
+    dmz = table('FWDMZ')
+    ddns = table('DDNSClient')
+    qos = table('QOSBasic')
+    timer = table('WlanTimeCfg')
+    led = table('LedTimerCfg')
+    autoboot = table('AutoReboot')
+    p1905 = table('P1905DeviceInfo')
+    dual = table('dualWan')
+
+    return {
+        'dmz': {'enable': flag(dmz, 'Enable')},
+        'ddns': {
+            'enable': flag(ddns, 'Enable'),
+            'status': (ddns[0].get('Status') if ddns else '') or 'Disconnected',
+        },
+        'qos': {'enable': flag(qos, 'Enable')},
+        'wifi_timer': {'enabled': flag(timer, 'TimerEnable')},
+        'system': {
+            'led': {'schedule_enabled': flag(led, 'LedSchedule')},
+            'auto_restart': {'enabled': flag(autoboot, 'Enable')},
+        },
+        # 注意：漫游阈值（RoamRssiLmt*）、端口转发数、家长控制数这三项
+        # Web 读的是运行时结构，DB 里查不到一致的值（实测 -110 vs -60、
+        # 3 vs 6、0 vs 1），因此仍由 Web 提供，这里不输出。
+        'device': {'mesh_enabled': bool(p1905)},
+        'dual_wan': {'enable': flag(dual, 'Enable')},
+    }
+
+
 def _int(value: Any) -> int | None:
     try:
         return int(str(value).strip())
@@ -441,6 +485,7 @@ def collect(session: TelnetSession, full: bool = False,
         if 'WLANCfg' in tables:
             extra.append('sendcmd 1 DB p WLANCfg')
         extra.extend(f'hostapd_cli -i {iface} status' for iface in ap_ifaces)
+        extra.extend(f'sendcmd 1 DB p {table}' for table in CONFIG_TABLES)
         if caps.get('has_switchtst'):
             extra.extend(f'switchtst -gpstatics {port}' for port in switch_ports)
 
@@ -475,6 +520,7 @@ def collect(session: TelnetSession, full: bool = False,
         snapshot['wlan_cfg'] = parse_db_table(outputs.get('sendcmd 1 DB p WLANCfg', ''))
         snapshot['radios'] = {iface: parse_hostapd_status(outputs.get(f'hostapd_cli -i {iface} status', ''))
                               for iface in ap_ifaces}
+        snapshot['config'] = parse_config(outputs)
         snapshot['switch_ports'] = {
             str(port): parse_switch_ports(outputs.get(f'switchtst -gpstatics {port}', ''))
             for port in switch_ports

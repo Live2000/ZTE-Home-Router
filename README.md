@@ -6,7 +6,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41BDF5.svg)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-1.0.10-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
+[![Version](https://img.shields.io/badge/version-1.0.11-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Live2000&repository=ZTE-Home-Router&category=integration)
@@ -32,7 +32,8 @@
 | 版本 | 改动 |
 | :-- | :-- |
 | **v1.0.8** | 引入 Telnet 采集（当时作为 Web 失败时的兜底），新增设备映射与对应配置项。 |
-| **v1.0.10**（当前） | **Telnet 专有实体 + WAN 数据下沉**：新增 NAT 会话数、每核 CPU、2.4G/5G 接口错误数、板温（默认关闭）、LAN1-3 每口收发流量（默认关闭）；WAN IP / 网关 / 收发字节 / 实时速率 / 运行时间改由 Telnet 每 5 秒刷新，Web 只在 300 秒的配置刷新与写操作时访问。 |
+| **v1.0.11**（当前） | **配置类数据也下沉 Telnet**：DMZ、DDNS、QoS、LED 定时、自动重启、Wi-Fi 定时、双 WAN、Mesh 开关改由 Telnet 每 300 秒读取（与 Web 逐项对拍过）；新增**阈值告警**（NAT 会话数、2.4G/5G 错误增速、板温），发出事件 `zte_router_hass_alert` 与持久通知；Telnet 专有实体在固件缺能力时显示 `unavailable` 而不是 0。 |
+| **v1.0.10** | **Telnet 专有实体 + WAN 数据下沉**：新增 NAT 会话数、每核 CPU、2.4G/5G 接口错误数、板温（默认关闭）、LAN1-3 每口收发流量（默认关闭）；WAN IP / 网关 / 收发字节 / 实时速率 / 运行时间改由 Telnet 每 5 秒刷新，Web 只在 300 秒的配置刷新与写操作时访问。 |
 | **v1.0.9** | **Telnet 改为主数据源**：设备列表、连接类型、频段、实时速率、在线状态全部由 Telnet 每 5 秒采集，**Web 只在写操作和「Web 配置刷新间隔」（默认 300 秒）时访问**，用来更新 DMZ / QoS / 家长控制这类 telnet 取不到的配置实体。默认关闭，开启后管理会话几乎不再被抢占。 |
 | **v1.0.7** | **设备名与后台对齐**：`localnet_lan_info_lua` 同时返回 `DevName`（后台显示名）与 `HostName`（DHCP 主机名），原实现优先取 `HostName`，导致 HA 里设备名与路由器后台不一致（实测：后台名字被 DHCP 主机名覆盖）。改为 `DevName` 优先，新增 4 项回归测试，现共 14 项。 |
 | **v1.0.6** | WAN 接收/发送流量改为 `TOTAL_INCREASING`，修复路由器重启后计数器归零导致的负增量。 |
