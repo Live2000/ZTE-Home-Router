@@ -383,6 +383,9 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # poll_all 里单个 reader 失败会导致这两个字段一直缺；直接定点补一次，
         # 且与上面的限频共用节奏，避免每 5 秒都去碰 Web 会话。
+        self._web_debug["missing_web_fields"] = missing_web_fields
+        self._web_debug["monotonic"] = time.monotonic()
+        self._web_debug["last_targeted_probe"] = self._last_targeted_probe
         if (missing_web_fields
                 and time.monotonic() - self._last_targeted_probe > 60):
             self._last_targeted_probe = time.monotonic()
