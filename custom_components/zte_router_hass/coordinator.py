@@ -144,7 +144,7 @@ def _kbps(prev: int | None, cur: int | None, seconds: float) -> float:
 #   topology / ports / wan1.dns3 / WAN MAC / IPv6 地址细节 / Wi-Fi 定时时段
 WEB_CONFIG_KEYS = (
     "device", "fwver", "wifi_radio", "topology", "ntp", "band", "ports",
-    "roam", "portfw", "pctrl",
+    "roam", "portfw", "pctrl", "mumimo",
 )
 
 # 这些字段 Web 能取到、Telnet 没有可靠来源；只按路径补齐，不整块覆盖。
@@ -256,6 +256,10 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         radio = snapshot.get('radio') or {}
         iwconfig = snapshot.get('iwconfig') or {}
         lan_devices = to_lan_devices(snapshot, self.device_map, self._previous_telnet)
+        neigh = snapshot.get('neigh') or {}
+        for device in lan_devices:
+            if neigh.get(device.get('ip'), '').upper() == 'FAILED':
+                device['active'] = False
         payload = {
             KEY_LAN_DEVICES: lan_devices,
             "clients": to_clients(snapshot, self.device_map, self._previous_telnet),

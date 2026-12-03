@@ -142,6 +142,17 @@ def parse_inet6_lla(text: str) -> str | None:
     return None
 
 
+def parse_ip_neigh(text: str) -> dict[str, str]:
+    """``ip neigh`` → {ip: state}，用于快速判定 LAN 设备是否真的可达。"""
+    out: dict[str, str] = {}
+    for line in (text or '').splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and re.fullmatch(r'\d+\.\d+\.\d+\.\d+', parts[0]):
+            state = parts[-1].upper()
+            out[parts[0]] = state
+    return out
+
+
 def parse_ppp_uptime(stat_text: str, uptime: float | None) -> float | None:
     """``pppd`` 的 ``/proc/<pid>/stat`` + ``/proc/uptime`` → PPPoE 会话秒数。
 
@@ -581,6 +592,7 @@ def collect(session: TelnetSession, full: bool = False,
         'sendcmd 1 DB p InterfaceStatus',
         *[f'hostapd_cli -i {iface} status' for iface in ap_ifaces],
         'iwconfig',
+        'ip neigh',
         "pid=$(ps | grep pppd | awk '{print $1}' | sed -n '1p'); echo PID=$pid; cat /proc/$pid/stat",
     ]
     extra: list[str] = []
@@ -628,6 +640,7 @@ def collect(session: TelnetSession, full: bool = False,
     snapshot['if_status'] = parse_db_table(outputs.get('sendcmd 1 DB p InterfaceStatus', ''))
     snapshot['ipv6_lla'] = parse_inet6_lla(outputs.get('cat /proc/net/if_inet6', ''))
     snapshot['iwconfig'] = parse_iwconfig(outputs.get('iwconfig', ''))
+    snapshot['neigh'] = parse_ip_neigh(outputs.get('ip neigh', ''))
     snapshot['ppp_uptime'] = parse_ppp_uptime(
         outputs.get("pid=$(ps | grep pppd | awk '{print $1}' | sed -n '1p'); echo PID=$pid; cat /proc/$pid/stat", ''),
         snapshot.get('uptime'),
