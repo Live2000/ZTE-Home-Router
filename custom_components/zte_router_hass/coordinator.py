@@ -421,7 +421,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         data[key] = _deep_merge(data.get(key), patch)
                     except Exception as err:  # noqa: BLE001 - 单个 key 出错不影响整轮
                         _LOGGER.debug("Merging web-only %s failed: %s", key, err)
-                self._merge_web_device_map(web_slow)
+                await self.hass.async_add_executor_job(self._merge_web_device_map, web_slow)
 
         # poll_all 里单个 reader 失败会导致这两个字段一直缺；直接定点补一次，
         # 且与上面的限频共用节奏，避免每 5 秒都去碰 Web 会话。
