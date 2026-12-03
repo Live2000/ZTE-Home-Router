@@ -234,9 +234,12 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # 速率：有上一轮样本就出数（0 也照实显示），首轮没有样本才留空
         has_prev = bool(prev_ppp) and seconds > 0
         # 固件的 OnLineTime 可能是假值（实测 42949443 秒 ≈ 497 天），
-        # 超过路由器自身运行时长的一律丢弃，避免"去年"这种时间戳
-        wan_up = _safe_int(wan.get("OnLineTime"))
+        # 超过路由器自身运行时长的一律丢弃，避免"去年"这种时间戳。
+        # pppd 进程启动时间是更可靠的来源，Web 只作为兜底。
+        wan_up = snapshot.get("ppp_uptime")
         uptime = snapshot.get("uptime")
+        if wan_up is None:
+            wan_up = _safe_int(wan.get("OnLineTime"))
         if wan_up is not None and (wan_up <= 0 or (uptime and wan_up > uptime + 120)):
             wan_up = None
         conn = (wan.get("ConnStatus") or "").strip()

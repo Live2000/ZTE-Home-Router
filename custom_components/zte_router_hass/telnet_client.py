@@ -127,6 +127,29 @@ def parse_uptime(text: str) -> float | None:
     return float(match.group(1)) if match else None
 
 
+def parse_ppp_uptime(stat_text: str, uptime: float | None) -> float | None:
+    """``pppd`` 的 ``/proc/<pid>/stat`` + ``/proc/uptime`` → PPPoE 会话秒数。
+
+    固件的 ``WANCPPPStatus.OnLineTime`` 在本机给的是 42949443 这种假值，
+    Web 又可能被其他管理客户端占用；``pppd`` 进程启动时间是稳定可算的。
+    """
+    if not uptime:
+        return None
+    tail = re.search(r'\)\s+([^\n]+)$', stat_text or '')
+    if not tail:
+        return None
+    fields = tail.group(1).split()
+    # /proc/<pid>/stat 第 22 个字段是 starttime（时钟滴答），去掉前 3 个字段
+    if len(fields) < 20:
+        return None
+    try:
+        start_ticks = int(fields[19])
+    except ValueError:
+        return None
+    seconds = uptime - start_ticks / 100.0
+    return round(seconds) if seconds > 0 else None
+
+
 def parse_arp(text: str) -> dict[str, str]:
     """``/proc/net/arp`` → {mac: ip}。"""
     out: dict[str, str] = {}
@@ -543,6 +566,7 @@ def collect(session: TelnetSession, full: bool = False,
         'sendcmd 1 DB p InterfaceStatus',
         *[f'hostapd_cli -i {iface} status' for iface in ap_ifaces],
         'iwconfig',
+        "pid=$(ps | grep pppd | awk '{print $1}' | sed -n '1p'); echo PID=$pid; cat /proc/$pid/stat",
     ]
     extra: list[str] = []
     if full:
@@ -587,6 +611,10 @@ def collect(session: TelnetSession, full: bool = False,
 
     snapshot['if_status'] = parse_db_table(outputs.get('sendcmd 1 DB p InterfaceStatus', ''))
     snapshot['iwconfig'] = parse_iwconfig(outputs.get('iwconfig', ''))
+    snapshot['ppp_uptime'] = parse_ppp_uptime(
+        outputs.get("pid=$(ps | grep pppd | awk '{print $1}' | sed -n '1p'); echo PID=$pid; cat /proc/$pid/stat", ''),
+        snapshot.get('uptime'),
+    )
     snapshot['radios'] = {iface: parse_hostapd_status(outputs.get(f'hostapd_cli -i {iface} status', ''))
                           for iface in ap_ifaces}
     snapshot['radio'] = {iface: {'channel': (snapshot['radios'].get(iface) or {}).get('channel')}
