@@ -13,10 +13,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
+    CONF_DEVICES_FILE,
     CONF_FULL_INTERVAL,
     DEFAULT_TELNET_WEB_INTERVAL,
     CONF_NAME,
     CONF_SCAN_INTERVAL,
+    DEFAULT_DEVICES_FILE,
     DEFAULT_FULL_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
@@ -318,6 +320,26 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         _LOGGER.debug("Telnet served %d devices", len(payload[KEY_LAN_DEVICES]))
         return payload
 
+    def _merge_web_device_map(self, web_slow: dict[str, Any]) -> None:
+        """把 Web 慢周期拿到的设备元数据合并进本地映射文件。"""
+        if self.device_map is None:
+            return
+        devices = web_slow.get("lan_devices")
+        if not isinstance(devices, list) or not devices:
+            return
+        try:
+            stats = self.device_map.merge_web(
+                devices,
+                dhcp_macs=[d.get("mac") for d in devices if d.get("mac")],
+            )
+            path = self.hass.config.path(
+                self.entry.options.get(CONF_DEVICES_FILE, DEFAULT_DEVICES_FILE)
+            )
+            self.device_map.save(path)
+            _LOGGER.debug("Device map merged from web: %s", stats)
+        except Exception as err:  # noqa: BLE001 - 映射失败不能影响采集
+            _LOGGER.debug("Device map merge failed: %s", err)
+
     def _emit_alerts(self, snapshot: dict[str, Any]) -> None:
         """评估阈值告警：发事件 + 持久通知（带冷却）。"""
         try:
@@ -386,6 +408,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         data[key] = _deep_merge(data.get(key), patch)
                     except Exception as err:  # noqa: BLE001 - 单个 key 出错不影响整轮
                         _LOGGER.debug("Merging web-only %s failed: %s", key, err)
+                self._merge_web_device_map(web_slow)
 
         # poll_all 里单个 reader 失败会导致这两个字段一直缺；直接定点补一次，
         # 且与上面的限频共用节奏，避免每 5 秒都去碰 Web 会话。
