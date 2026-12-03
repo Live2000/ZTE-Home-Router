@@ -182,7 +182,7 @@ def parse_iwconfig(text: str) -> dict[str, dict[str, str]]:
         for key, pattern in (('mode', r'Mode:(\w+)'),
                              ('essid', r'ESSID:"([^"]*)"'),
                              ('channel', r'Channel:(\d+)'),
-                             ('bitrate', r'Bit Rate[=:](\S+)')):
+                             ('bitrate', r'Bit Rate[=:]\s*([\d.]+\s*[kKmMgG]?b/s)')):
             m = re.search(pattern, line)
             if m and key not in out[cur]:
                 out[cur][key] = m.group(1)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from datetime import timedelta
 from typing import Any
 
@@ -140,7 +141,7 @@ def _kbps(prev: int | None, cur: int | None, seconds: float) -> float:
 #   model / serial_number / mode / band_choice / roam / portfw / pctrl /
 #   topology / ports / wan1.dns3 / WAN MAC / IPv6 地址细节 / Wi-Fi 定时时段
 WEB_CONFIG_KEYS = (
-    "device", "wifi_radio", "topology", "ntp", "band", "ports",
+    "device", "fwver", "wifi_radio", "topology", "ntp", "band", "ports",
     "roam", "portfw", "pctrl",
 )
 
@@ -188,6 +189,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.web_on_demand = telnet is not None and self.web_interval <= 0
         self._slow_every = max(1, round(max(self.web_interval, 1) / max(1, scan_interval)))
         self._force_web = True   # 首次启动总是拉一次 Web
+        self._last_web_probe = 0.0  # Web-only 字段缺失时的限频重试
 
     @property
     def device_name(self) -> str:
@@ -276,7 +278,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "wan_up_rate": f"{int(up)} Kbps" if has_prev else None,
                 # 协商速率：InterfaceStatus 里 ETH_WAN 行的 UpCurrBitRate（kbps）
                 "wan_speed": _wan_speed(snapshot.get("if_status") or []),
-                "access_dev_num": len(lan_devices),
+                "access_dev_num": sum(1 for d in lan_devices if d.get("active")),
             }.items() if v is not None},
             "fwver": {"ver_date": _firmware_date(info.get("firmware_date"))},
             **config,
@@ -338,6 +340,15 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self.web_on_demand:
             slow = self._force_web
             self._force_web = False
+        # WAN 时长 / 固件日期只能由 Web 补；首次 Web 访问失败时不要等一小时，
+        # 限频重试直到拿到，避免实体长期 unknown。
+        missing_web_fields = (
+            not (data.get("wan", {}).get("wan1", {}) or {}).get("wan_uptime_seconds")
+            or not (data.get("fwver") or {}).get("ver_date")
+        )
+        if missing_web_fields and time.monotonic() - self._last_web_probe > 60:
+            slow = True
+            self._last_web_probe = time.monotonic()
         if slow:
             try:
                 web_slow = await self.hass.async_add_executor_job(self.client.poll_all)

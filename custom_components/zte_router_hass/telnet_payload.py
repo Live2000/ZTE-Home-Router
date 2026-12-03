@@ -99,6 +99,35 @@ def to_lan_devices(snapshot: dict[str, Any], mapping: Any = None,
             'rx_bytes': int(client.get('sta_rx_bytes') or 0),
             'tx_bytes': int(client.get('sta_tx_bytes') or 0),
         })
+
+    # Web 的 get_lan_devices() 会返回"已知但当前离线"的设备；Telnet 的
+    # AccessDev 只有在线终端。若不补回来，重启后这些 device_tracker 实体
+    # 不会被创建，HA 里旧的注册表条目就一直显示"不可用"。
+    if mapping is not None:
+        seen_macs = {d['mac'] for d in devices}
+        for entry in (getattr(mapping, 'devices', None) or {}).values():
+            mac = (getattr(entry, 'mac', '') or '').lower()
+            if not mac or mac in seen_macs or not getattr(entry, 'seen', 0):
+                continue
+            seen_macs.add(mac)
+            devices.append({
+                'mac': mac,
+                'ip': entry.ip if entry.ip and entry.ip != '0.0.0.0' else '',
+                'hostname': entry.display_name(),
+                'active': False,
+                'connection_type': entry.conn_type or 'LAN',
+                'interface': '',
+                'band': entry.band or '',
+                'rssi': '0',
+                'is_guest': bool(entry.is_guest),
+                'parent_device': entry.parent or '',
+                'device_type': entry.dev_type or '',
+                'online_time': '0',
+                'down_speed': 0.0,
+                'up_speed': 0.0,
+                'rx_bytes': 0,
+                'tx_bytes': 0,
+            })
     return devices
 
 
