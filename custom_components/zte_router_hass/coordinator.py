@@ -194,7 +194,6 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_web_probe = 0.0  # Web-only 字段缺失时的限频重试
         self._last_targeted_probe = 0.0
         self._web_debug: dict[str, Any] = {}
-        self._offline_pending: dict[str, int] = {}
 
     @property
     def device_name(self) -> str:
@@ -257,19 +256,8 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         radio = snapshot.get('radio') or {}
         iwconfig = snapshot.get('iwconfig') or {}
         lan_devices = to_lan_devices(snapshot, self.device_map, self._previous_telnet)
-        neigh = snapshot.get('neigh') or {}
-        pending = self._offline_pending
-        for device in lan_devices:
-            mac = device.get('mac')
-            ip = device.get('ip')
-            if neigh.get(ip, '').upper() == 'FAILED':
-                # `ip neigh` 会被内核探测/重探测短暂抖动，
-                # 连续两轮失败才允许覆盖 AccessDev 的在线标记
-                pending[mac] = pending.get(mac, 0) + 1
-                if pending[mac] >= 2:
-                    device['active'] = False
-            else:
-                pending.pop(mac, None)
+        # 不再用 ip neigh 判离线：内核邻居表会被探测/重探测反复翻转，
+        # 反而比 AccessDev.Active 更抖；现在只信路由器自己的在线表。
         payload = {
             KEY_LAN_DEVICES: lan_devices,
             "clients": to_clients(snapshot, self.device_map, self._previous_telnet),
