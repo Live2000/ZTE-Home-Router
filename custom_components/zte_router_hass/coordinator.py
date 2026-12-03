@@ -135,16 +135,16 @@ def _kbps(prev: int | None, cur: int | None, seconds: float) -> float:
 
 
 # 这些 key 来自 Web 且 telnet 无法提供，慢周期刷新时只合并它们
-# telnet 已覆盖：device(uptime/sw/hw/mesh) / wan(IP/网关/DNS1-2/IPv6 状态/WAN 时长) /
-# summary(实时速率/协商速率/接入设备数) / fwver / ntp.local_time / wifi /
+# telnet 已覆盖：device(uptime/sw/hw/model/manufacturer/serial) / wan(IP/网关/DNS1-2/IPv6 状态/WAN 时长) /
+# summary(实时速率/协商速率/接入设备数) / fwver / portfw / roam / ntp / wifi /
 # guest_wifi / wifi_compat / wifi_radio(信道/理论速率) / dmz / ddns / qos /
 # wifi_timer(开关) / system / dual_wan
 # 仍必须由 Web 提供（DB 无一致来源或 telnet 无法获取）：
-#   model / serial_number / mode / band_choice / roam / portfw / pctrl /
+#   mode / work_mode / mesh_enabled / band_choice / pctrl /
 #   topology / ports / wan1.dns3 / WAN MAC / IPv6 地址细节 / Wi-Fi 定时时段
 WEB_CONFIG_KEYS = (
-    "device", "fwver", "wifi_radio", "topology", "ntp", "band", "ports",
-    "roam", "portfw", "pctrl", "mumimo",
+    "device", "wifi_radio", "topology", "band", "ports",
+    "pctrl", "mumimo",
 )
 
 # 这些字段 Web 能取到、Telnet 没有可靠来源；只按路径补齐，不整块覆盖。
@@ -253,6 +253,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         config = snapshot.get('config') or {}
         wifi = snapshot.get('wifi') or {}
         info = snapshot.get('device_info') or {}
+        dev_info = snapshot.get('dev_info') or {}
         radio = snapshot.get('radio') or {}
         iwconfig = snapshot.get('iwconfig') or {}
         lan_devices = to_lan_devices(snapshot, self.device_map, self._previous_telnet)
@@ -264,8 +265,11 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # 复用现有实体：只覆盖 telnet 能算准的字段，其余留给 300s 的 Web 刷新
             "device": {k: v for k, v in {
                 "uptime_seconds": snapshot.get("uptime"),
-                "software_version": info.get("software_version"),
-                "hardware_version": info.get("hardware_version"),
+                "software_version": info.get("software_version") or dev_info.get("software_version"),
+                "hardware_version": info.get("hardware_version") or dev_info.get("hardware_version"),
+                "model": dev_info.get("model"),
+                "manufacturer": dev_info.get("manufacturer"),
+                "serial_number": dev_info.get("serial_number"),
             }.items() if v is not None},
             # 只放入"确实取到"的字段：None 不覆盖 Web 已有的好值
             "wan": {
@@ -294,8 +298,12 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             }.items() if v is not None},
             # 快周期拿不到固件日期时必须输出空 dict，不能写 None 覆盖 Web 补上的值
             "fwver": {k: v for k, v in {
-                "ver_date": _firmware_date(info.get("firmware_date")),
+                "ver_date": _firmware_date(info.get("firmware_date") or dev_info.get("firmware_date")),
+                "boot_version": dev_info.get("boot_version"),
             }.items() if v is not None},
+            "portfw": snapshot.get("portfw_count"),
+            "roam": snapshot.get("roam"),
+            "ntp": snapshot.get("ntp"),
             **config,
             **{k: v for k, v in wifi.items() if v},
             "wifi_radio": {

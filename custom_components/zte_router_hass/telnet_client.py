@@ -450,6 +450,65 @@ CONFIG_TABLES = (
     'P1905DeviceInfo', 'dualWan',
 )
 
+# 这些表可以直接替代一部分 Web 慢周期数据
+TELNET_INFO_TABLES = (
+    'DevInfo', 'NatPtMapping', 'MultiAPDomain', 'MultiAPMaster',
+    'SNTP', 'TimeSynInfo',
+)
+
+
+def parse_dev_info(rows: list[dict[str, str]]) -> dict[str, Any]:
+    """``DevInfo`` → 设备基础信息（型号 / 厂商 / 序列号 / 固件版本）。"""
+    row = rows[0] if rows else {}
+    out: dict[str, Any] = {}
+    for key, target in (
+        ('ModelName', 'model'),
+        ('ManuFacturer', 'manufacturer'),
+        ('SerialNumber', 'serial_number'),
+        ('SoftwareVer', 'software_version'),
+        ('HardwareVer', 'hardware_version'),
+        ('BootVer', 'boot_version'),
+        ('VerDate', 'firmware_date'),
+    ):
+        value = (row.get(key) or '').strip()
+        if value:
+            out[target] = value
+    raw = out.get('firmware_date', '')
+    if isinstance(raw, str) and len(raw) >= 8 and raw[:8].isdigit():
+        out['firmware_date'] = f"{raw[0:4]}-{raw[4:6]}-{raw[6:8]}"
+    return out
+
+
+def parse_roam_thresholds(domain_rows: list[dict[str, str]],
+                          master_rows: list[dict[str, str]]) -> dict[str, Any]:
+    """``MultiAPDomain`` + ``MultiAPMaster`` → 漫游阈值与开关。"""
+    domain = domain_rows[0] if domain_rows else {}
+    master = master_rows[0] if master_rows else {}
+    return {
+        'rssi_24g': _int(domain.get('RoamRssiLmt24G')) or 0,
+        'rssi_5g': _int(domain.get('RoamRssiLmt5G')) or 0,
+        'legacy_roam': domain.get('EnLegacyStaRoam') == '1',
+        'btm_kickoff': master.get('EnBtmKickoff') == '1',
+        'roam_kick': master.get('EnRoamKick') == '1',
+    }
+
+
+def parse_ntp_status(rows: list[dict[str, str]],
+                     time_rows: list[dict[str, str]],
+                     local_time: str | None = None) -> dict[str, Any]:
+    """``SNTP`` / ``TimeSynInfo`` → NTP 同步状态与本地时间。"""
+    row = rows[0] if rows else {}
+    sync = (row.get('SynStatus') or row.get('SynStatusCode') or '').strip()
+    if not sync:
+        for entry in time_rows:
+            if (entry.get('isSynchronized') or '') == '1':
+                sync = '1'
+                break
+    return {
+        'sync_status_code': sync,
+        'local_time': local_time or '',
+    }
+
 
 def _first_line(text: str | None) -> str | None:
     for line in (text or '').splitlines():
@@ -591,6 +650,7 @@ def collect(session: TelnetSession, full: bool = False,
         if 'WLANCfg' in tables:
             extra.append('sendcmd 1 DB p WLANCfg')
         extra.extend(f'sendcmd 1 DB p {table}' for table in CONFIG_TABLES)
+        extra.extend(f'sendcmd 1 DB p {table}' for table in TELNET_INFO_TABLES)
         # WLANCfg 用 pf 导出：p 输出会把 ESSID 掩码成 ***
         extra.extend(['sendcmd 1 DB pf WLANCfg', 'cat /var/tmp/dbtable'])
         extra.extend(['cat /proc/zte/verinfo/softVersion',
@@ -649,6 +709,21 @@ def collect(session: TelnetSession, full: bool = False,
             'firmware_date': _first_line(outputs.get('cat /proc/zte/verinfo/verdate')),
             'local_time': _first_line(outputs.get('date')),
         }
+        snapshot['dev_info'] = parse_dev_info(
+            parse_db_table(outputs.get('sendcmd 1 DB p DevInfo', ''))
+        )
+        snapshot['portfw_count'] = len(
+            parse_db_table(outputs.get('sendcmd 1 DB p NatPtMapping', ''))
+        )
+        snapshot['roam'] = parse_roam_thresholds(
+            parse_db_table(outputs.get('sendcmd 1 DB p MultiAPDomain', '')),
+            parse_db_table(outputs.get('sendcmd 1 DB p MultiAPMaster', '')),
+        )
+        snapshot['ntp'] = parse_ntp_status(
+            parse_db_table(outputs.get('sendcmd 1 DB p SNTP', '')),
+            parse_db_table(outputs.get('sendcmd 1 DB p TimeSynInfo', '')),
+            snapshot['device_info'].get('local_time'),
+        )
         snapshot['switch_ports'] = {
             str(port): parse_switch_ports(outputs.get(f'switchtst -gpstatics {port}', ''))
             for port in switch_ports
