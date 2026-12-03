@@ -354,15 +354,24 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         for alert in alerts:
             _LOGGER.warning("路由器告警：%s", alert["message"])
+            # 这里在 executor 线程里，必须调度回事件循环，否则 HA 会报
+            # “calls async_fire from a thread other than the event loop”。
+            self.hass.loop.call_soon_threadsafe(self._async_emit_alert, alert)
+
+    def _async_emit_alert(self, alert: dict[str, Any]) -> None:
+        """在事件循环内发事件与持久通知。"""
+        try:
             self.hass.bus.async_fire(ALERT_EVENT, alert)
-            try:
-                from homeassistant.components import persistent_notification
-                persistent_notification.async_create(
-                    self.hass, alert["message"],
-                    title="ZTE 路由器告警", notification_id=f"zte_router_{alert['type']}",
-                )
-            except Exception:  # noqa: BLE001
-                pass
+        except Exception:  # noqa: BLE001 - 通知失败不能影响采集
+            pass
+        try:
+            from homeassistant.components import persistent_notification
+            persistent_notification.async_create(
+                self.hass, alert["message"],
+                title="ZTE 路由器告警", notification_id=f"zte_router_{alert['type']}",
+            )
+        except Exception:  # noqa: BLE001
+            pass
 
     async def _telnet_primary_update(self) -> dict[str, Any]:
         """Telnet 主力：每轮只走 telnet，Web 仅在慢周期刷一次配置类数据。"""

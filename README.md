@@ -6,7 +6,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41BDF5.svg)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-1.0.29-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
+[![Version](https://img.shields.io/badge/version-1.0.30-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Live2000&repository=ZTE-Home-Router&category=integration)
@@ -43,7 +43,8 @@
 
 | 版本 | 改动 |
 | :-- | :-- |
-| **v1.0.29**（当前） | **LAN 设备离线判定更及时**：Telnet 快周期读取 `ip neigh`，对应 IP `FAILED` 时直接置为离线；MU-MIMO 开关重新可用（Web 慢周期补齐）。 |
+| **v1.0.30**（当前） | **告警事件从事件循环发出**：修复从 executor 线程调用 `hass.bus.async_fire` 导致的线程安全报错。 |
+| **v1.0.29** | **LAN 设备离线判定更及时**：Telnet 快周期读取 `ip neigh`，对应 IP `FAILED` 时直接置为离线；MU-MIMO 开关重新可用（Web 慢周期补齐）。 |
 | **v1.0.28** | **Web 设备元数据自动并入本地映射**：慢周期拿到 `lan_devices` 后自动 `merge_web`，新设备会写入 `zte_router_hass.devices.json`，后续 Telnet 周期就能用名字/类型/父设备，不再显示成 MAC。 |
 | **v1.0.27** | **IPv6 LLA 改由 Telnet 直接算**：从 `/proc/net/if_inet6` 取首个非回退链路本地地址，替代 Web 在 IPv6 未配置时的 unknown。 |
 | **v1.0.26** | **WAN 连接时长改由 Telnet 直接算**：从 `pppd` 进程 `/proc/<pid>/stat` 推导 PPPoE 会话秒数，绕开固件假 `OnLineTime` 和 Web 会话占用；Web 仍只作为兜底。 |
