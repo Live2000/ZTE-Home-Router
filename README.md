@@ -6,12 +6,12 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41BDF5.svg)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-1.0.14-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
+[![Version](https://img.shields.io/badge/version-1.0.15-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Live2000&repository=ZTE-Home-Router&category=integration)
 
-[简介](#简介) · [本仓库改了什么](#本仓库改了什么) · [安装](#安装) · [中文文档](#简体中文) · [English](#english)
+[简介](#简介) · [本仓库改了什么](#本仓库改了什么) · [Telnet 增强](#相比上游telnet-增加了什么) · [安装](#安装) · [中文文档](#简体中文) · [English](#english)
 
 </div>
 
@@ -43,7 +43,8 @@
 
 | 版本 | 改动 |
 | :-- | :-- |
-| **v1.0.14**（当前） | **Web 访问改为按需**：Telnet 模式下「Web 配置刷新间隔」默认改为 **3600 秒**，可设为 **0**（只在启动与手动同步时访问 Web）。新增服务 `zte_router_hass.refresh_web` 与同名按钮，随时手动拉一次 Web 数据。 |
+| **v1.0.15**（当前） | **终端属性增强**：`device_tracker` 新增 `snr` / `mcs` / `phy_tx_rate` / `phy_rx_rate` / `connected_time` 五个 Telnet 独有属性；README 新增「相比上游，Telnet 增加了什么」章节，列全新实体与修正项。 |
+| **v1.0.14** | **Web 访问改为按需**：Telnet 模式下「Web 配置刷新间隔」默认改为 **3600 秒**，可设为 **0**（只在启动与手动同步时访问 Web）。新增服务 `zte_router_hass.refresh_web` 与同名按钮，随时手动拉一次 Web 数据。 |
 | **v1.0.13** | **WAN 协商速率改由 Telnet 读取**（`InterfaceStatus` 的 `ETH_WAN.UpCurrBitRate`，实测 2500 Mbps）；原先 Web 的 `ports` 接口在本机型返回空，这个实体一直是 `unknown`。 |
 | **v1.0.12** | **Wi-Fi 配置与版本信息改由 Telnet 读取**：主网/访客/兼容网的 SSID、开关、隐藏状态，2.4G/5G 信道，软硬件版本与固件日期，全部从设备本地取（`sendcmd 1 DB pf` 导出的表未做掩码）。同时修正 AP↔频段映射（AP4 是 Mesh 2.4G，AP5 才是 5G 主网）。 |
 | **v1.0.11** | **配置类数据也下沉 Telnet**：DMZ、DDNS、QoS、LED 定时、自动重启、Wi-Fi 定时、双 WAN、Mesh 开关改由 Telnet 每 300 秒读取（与 Web 逐项对拍过）；新增**阈值告警**（NAT 会话数、2.4G/5G 错误增速、板温），发出事件 `zte_router_hass_alert` 与持久通知；Telnet 专有实体在固件缺能力时显示 `unavailable` 而不是 0。 |
@@ -58,6 +59,47 @@
 | v1.0.2 | 上游基线 `f1dcbdc`（MarcPolaris），本仓库起点，代码未改动。 |
 
 改动明细与已知限制记录在维护者的本地笔记中（不随仓库发布）。
+
+## 相比上游，Telnet 增加了什么
+
+上游只用 Web 接口（`?_type=vueData&_tag=...`），拿不到的运行数据这里由 Telnet 补齐。
+
+### 新增实体（12 个，上游没有）
+
+| 实体 | 数据来源 | 默认 |
+| :-- | :-- | :-- |
+| NAT 会话数 | `/proc/net/nf_conntrack` 行数 | 启用 |
+| CPU 核心 1 / 2 占用 | `/proc/cpuusage`（每核） | 启用 |
+| 2.4GHz 接口错误数 | `/proc/net/dev` 的 `wlan0` errs | 启用 |
+| 5GHz 接口错误数 | `/proc/net/dev` 的 `wlan4` errs | 启用 |
+| 板温 | `/proc/tempsensor` | 诊断，**默认关闭** |
+| LAN1 / LAN2 / LAN3 接收/发送流量 | `switchtst -gpstatics` 端口计数 | 诊断，**默认关闭** |
+
+### 终端属性增强（`device_tracker`）
+
+每个无线终端多出 4 个上游没有的属性：
+
+| 属性 | 含义 | 示例 |
+| :-- | :-- | :-- |
+| `snr` | 信噪比 | 60 |
+| `mcs` | 当前 MCS 档位 | 7 |
+| `phy_tx_rate` / `phy_rx_rate` | 物理层速率（kbps） | 13000 / 19000 |
+| `connected_time` | 本次关联时长（秒） | 2411 |
+
+### 修正上游拿不到的实体
+
+| 实体 | 上游表现 | 本版 |
+| :-- | :-- | :-- |
+| WAN 协商速率 | `unknown`（Web `ports` 接口在本机型返回空） | 2500 Mbps（`InterfaceStatus.ETH_WAN.UpCurrBitRate`） |
+| 实时上/下行速率 | 依赖 App 侧接口，会话被占用时更新不了 | 由设备计数器差值计算，5 秒刷新 |
+| 设备名 | 取 DHCP 主机名，与后台显示名不一致 | 取后台 `DevName` |
+| 板温/错误数类实体 | 不存在 | 取不到数据时显示 `unavailable`，不是 0 |
+
+### 运行方式上的差别
+
+- **不抢管理会话**：读全部走 Telnet（独立服务），不再和浏览器 / 中兴智慧生活 App 争那唯一的 Web 管理会话；
+- **Web 按需**：默认 3600 秒刷一次配置类数据，可设 0（仅启动与手动同步）；
+- **阈值告警**：NAT 会话数、无线错误增速、板温超限时发出 `zte_router_hass_alert` 事件 + 持久通知（上游没有）。
 
 ## 安装
 

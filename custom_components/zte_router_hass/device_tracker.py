@@ -92,6 +92,12 @@ class ZTEDeviceTracker(CoordinatorEntity[ZTEDataUpdateCoordinator], ScannerEntit
             "last_connection": detail.get("last_connection") or None,
             "up_rate": detail.get("up_rate") or None,
             "down_rate": detail.get("down_rate") or None,
+            # Telnet 独有（Web 接口没有这些字段）
+            "snr": detail.get("snr"),
+            "mcs": detail.get("mcs"),
+            "phy_tx_rate": detail.get("phy_tx_rate"),
+            "phy_rx_rate": detail.get("phy_rx_rate"),
+            "connected_time": detail.get("connected_time"),
         }
 
     @callback

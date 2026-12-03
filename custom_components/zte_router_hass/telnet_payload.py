@@ -127,5 +127,11 @@ def to_clients(snapshot: dict[str, Any], mapping: Any = None,
             'last_connection': client.get('last_connection') or '',
             'up_rate': f'{int(up)}Kbps' if up else '',
             'down_rate': f'{int(down)}Kbps' if down else '',
+            # Telnet 独有：Wi-Fi 链路质量（Web 接口不提供）
+            'snr': client.get('snr'),
+            'mcs': client.get('mcs'),
+            'phy_tx_rate': client.get('phy_tx_rate'),
+            'phy_rx_rate': client.get('phy_rx_rate'),
+            'connected_time': client.get('connected_time'),
         }
     return details
