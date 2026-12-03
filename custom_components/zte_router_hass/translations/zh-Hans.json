@@ -28,7 +28,12 @@
         "data": {
           "scan_interval": "状态轮询间隔（秒）",
           "name": "设备名称",
-          "full_interval": "完整刷新间隔（秒，设备列表/拓扑）"
+          "full_interval": "Web 配置刷新间隔（秒）",
+          "telnet_enabled": "Telnet 作为主数据源（只读）",
+          "telnet_port": "Telnet 端口",
+          "telnet_username": "Telnet 用户名",
+          "telnet_password": "Telnet 密码（留空沿用已保存）",
+          "devices_file": "设备映射文件名（HA 配置目录下）"
         }
       }
     }

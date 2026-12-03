@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 devices.json
 _devices.json
+_commit_msg.txt
+_mk.py

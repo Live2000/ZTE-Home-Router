@@ -28,7 +28,12 @@
         "data": {
           "scan_interval": "State polling interval (seconds)",
           "name": "Device name",
-          "full_interval": "Full refresh interval (seconds)"
+          "full_interval": "Web config refresh interval (s)",
+          "telnet_enabled": "Use Telnet as primary data source (read-only)",
+          "telnet_port": "Telnet port",
+          "telnet_username": "Telnet username",
+          "telnet_password": "Telnet password (leave blank to keep)",
+          "devices_file": "Device map file (in HA config dir)"
         }
       }
     }

@@ -32,6 +32,15 @@ from .zte_client import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# Telnet 主力模式下，Web 配置类数据（DMZ/QoS/家长控制等）的默认刷新间隔
+TELNET_WEB_INTERVAL = 300
+# 这些 key 来自 Web 且 telnet 无法提供，慢周期刷新时只合并它们
+WEB_CONFIG_KEYS = (
+    "device", "wifi", "guest_wifi", "wifi_compat", "system", "wifi_radio",
+    "wifi_timer", "topology", "roam", "dmz", "ddns", "qos", "ntp", "band",
+    "portfw", "pctrl", "fwver", "ports",
+)
+
 
 class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Poll the router and expose the aggregated state.
@@ -58,7 +67,10 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.device_map = device_map
         self._previous_telnet: dict[str, Any] | None = None
         self._cycle = 0
-        full_interval = entry.options.get(CONF_FULL_INTERVAL, DEFAULT_FULL_INTERVAL)
+        # Telnet 主力模式：Web 只在慢周期访问一次（配置类实体），默认 300s；
+        # Web 主力模式：保持原来的 30s。
+        default_full = TELNET_WEB_INTERVAL if telnet is not None else DEFAULT_FULL_INTERVAL
+        full_interval = entry.options.get(CONF_FULL_INTERVAL, default_full)
         self._slow_every = max(1, round(full_interval / max(1, scan_interval)))
 
     @property
@@ -77,14 +89,14 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._cycle += 1
         return self._cycle % self._slow_every == 0
 
-    def _telnet_fallback(self) -> dict[str, Any] | None:
-        """Web 不可用时的兜底：用 Telnet 快照维持设备列表与实时速率。"""
+    def _telnet_payload(self) -> dict[str, Any] | None:
+        """采集一次 Telnet 快照并转成集成内部结构；失败返回 None。"""
         if self.telnet is None:
             return None
         try:
             snapshot = telnet_collect(self.telnet)
         except (TelnetError, OSError) as err:
-            _LOGGER.debug("Telnet fallback failed: %s", err)
+            _LOGGER.debug("Telnet collection failed: %s", err)
             return None
         payload = {
             KEY_LAN_DEVICES: to_lan_devices(snapshot, self.device_map, self._previous_telnet),
@@ -99,10 +111,34 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             },
         }
         self._previous_telnet = snapshot
-        _LOGGER.debug("Telnet fallback served %d devices", len(payload[KEY_LAN_DEVICES]))
+        _LOGGER.debug("Telnet served %d devices", len(payload[KEY_LAN_DEVICES]))
         return payload
 
-    async def _async_update_data(self) -> dict[str, Any]:
+    async def _telnet_primary_update(self) -> dict[str, Any]:
+        """Telnet 主力：每轮只走 telnet，Web 仅在慢周期刷一次配置类数据。"""
+        payload = await self.hass.async_add_executor_job(self._telnet_payload)
+        if payload is None:
+            # telnet 也挂了：退回 Web 轮询（保持实体可用）
+            return await self._web_update()
+
+        data = dict(self.data or {})
+        data.update(payload)
+
+        if self._is_slow_cycle():
+            try:
+                slow = await self.hass.async_add_executor_job(self.client.poll_all)
+            except (ZTESessionYielded, ZTEAuthError, ZTEConnectionError, ZTECommandError) as err:
+                # 配置类实体保持旧值，不影响 telnet 主数据
+                _LOGGER.debug("Web config refresh skipped: %s", err)
+            else:
+                # 只取配置类 key：设备与客户端数据继续以 telnet 为准
+                for key in WEB_CONFIG_KEYS:
+                    if key in slow:
+                        data[key] = slow[key]
+        return data
+
+    async def _web_update(self) -> dict[str, Any]:
+        """Web 轮询（主力模式与兜底共用）。"""
         try:
             if self._is_slow_cycle():
                 # merge instead of replace: a full poll that skips (or fails on)
@@ -120,7 +156,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # 宽限期内会话被浏览器/App 占用：保持上次数据、实体不 unavailable，
             # 也不抢登。宽限期结束后客户端会自行重登恢复轮询。
             if self.data is None:
-                fallback = await self.hass.async_add_executor_job(self._telnet_fallback)
+                fallback = await self.hass.async_add_executor_job(self._telnet_payload)
                 if fallback is not None:
                     return fallback
                 raise UpdateFailed(
@@ -129,12 +165,17 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("Session yielded during grace period: %s", err)
             return dict(self.data)
         except (ZTEAuthError, ZTEConnectionError, ZTECommandError) as err:
-            fallback = await self.hass.async_add_executor_job(self._telnet_fallback)
+            fallback = await self.hass.async_add_executor_job(self._telnet_payload)
             if fallback is not None:
                 data = dict(self.data or {})
                 data.update(fallback)
                 return data
             raise UpdateFailed(f"Error communicating with router: {err}") from err
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        if self.telnet is not None:
+            return await self._telnet_primary_update()
+        return await self._web_update()
 
     @property
     def device_info_state(self) -> dict[str, Any]:

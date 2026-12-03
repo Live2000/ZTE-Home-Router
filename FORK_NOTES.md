@@ -101,6 +101,20 @@
 **已知限制**：挂在线回程（ETH）agent 后面的客户端，Telnet 侧只会看到 `eth*`，
 Wi-Fi/RSSI 取不到；连接类型与频段用映射里缓存的值兜底，RSSI 保持 0。
 
+## v1.0.9（本地维护第七版，2026-12-03）
+
+**Telnet 改为主数据源（默认仍关闭）**
+
+- 协调器新增 `_telnet_primary_update()`：每轮（默认 5s）只走 Telnet，产出
+  `lan_devices` / `clients`；Web 仅在慢周期（默认 **300s**，可配）访问一次，
+  且只合并配置类 key（DMZ/QoS/家长控制/NTP/拓扑等 telnet 取不到的数据）。
+- Web 频率对比：原 5s×7 + 30s×20 次 HTTP → 现在 300s×20 次，约降 98%。
+- Telnet 失败时自动退回 Web 轮询（`_web_update`），实体不 unavailable。
+- 选项 `full_interval` 在 Telnet 模式下语义变为「Web 配置刷新间隔」，默认 300s；
+  未开启 Telnet 时仍为 30s。
+- 补齐选项翻译（中/英），避免 UI 显示原始 key。
+- 测试仍 55 项全绿（协调器逻辑依赖 HA，未加单测）。
+
 ## 维护规则
 
 - **永不向上游提交 Pull Request**（用户 2026-11-26 明确指示）。上游提交只作为参考，
