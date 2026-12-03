@@ -35,6 +35,14 @@ _LOGGER = logging.getLogger(__name__)
 
 # Telnet 主力模式下，Web 配置类数据（DMZ/QoS/家长控制等）的默认刷新间隔
 TELNET_WEB_INTERVAL = 300
+def _firmware_date(raw: str | None) -> str | None:
+    """``20260520154407`` → ``2026-05-20``（与 Web 的 ver_date 同格式）。"""
+    value = (raw or "").strip()
+    if len(value) >= 8 and value[:8].isdigit():
+        return f"{value[0:4]}-{value[4:6]}-{value[6:8]}"
+    return None
+
+
 def _deep_merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
     """两层深合并：telnet 只覆盖它有的字段，保留 Web 的其余字段。"""
     result = dict(base or {})
@@ -57,10 +65,14 @@ def _kbps(prev: int | None, cur: int | None, seconds: float) -> float:
 # 这些 key 来自 Web 且 telnet 无法提供，慢周期刷新时只合并它们
 # telnet 已覆盖：dmz / ddns / qos / wifi_timer / system / roam / portfw /
 # pctrl / device.mesh_enabled / dual_wan；这里只剩它拿不到的
+# telnet 已覆盖：device(uptime/sw/hw/mesh) / wan / summary / fwver / ntp.local_time /
+# wifi / guest_wifi / wifi_compat / wifi_radio.channel / dmz / ddns / qos /
+# wifi_timer / system / dual_wan
+# 仍必须由 Web 提供（DB 无一致来源或 telnet 无法获取）：
+#   model / serial_number / mode / band_choice / roam / portfw / pctrl /
+#   topology / ports(协商速率之外的端口信息) / wifi_radio.max_rate
 WEB_CONFIG_KEYS = (
-    "device", "wifi", "guest_wifi", "wifi_compat", "wifi_radio", "topology",
-    "ntp", "band", "fwver", "ports", "wan", "summary",
-    # Web 运行时结构，DB 无一致来源，保留 Web
+    "device", "wifi_radio", "topology", "ntp", "band", "ports",
     "roam", "portfw", "pctrl",
 )
 
@@ -132,11 +144,18 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         up = _kbps(prev_ppp.get("tx_bytes"), ppp.get("tx_bytes"), seconds)
 
         config = snapshot.get('config') or {}
+        wifi = snapshot.get('wifi') or {}
+        info = snapshot.get('device_info') or {}
+        radio = snapshot.get('radio') or {}
         payload = {
             KEY_LAN_DEVICES: to_lan_devices(snapshot, self.device_map, self._previous_telnet),
             "clients": to_clients(snapshot, self.device_map, self._previous_telnet),
             # 复用现有实体：只覆盖 telnet 能算准的字段，其余留给 300s 的 Web 刷新
-            "device": {"uptime_seconds": snapshot.get("uptime")},
+            "device": {
+                "uptime_seconds": snapshot.get("uptime"),
+                "software_version": info.get("software_version"),
+                "hardware_version": info.get("hardware_version"),
+            },
             "wan": {"wan1": {
                 "ip_address": wan.get("LocalIPAddr") or None,
                 "gateway": wan.get("RemoteIP") or None,
@@ -148,7 +167,13 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "wan_down_rate": f"{int(down)} Kbps" if down else None,
                 "wan_up_rate": f"{int(up)} Kbps" if up else None,
             },
+            "fwver": {"ver_date": _firmware_date(info.get("firmware_date"))},
             **config,
+            **{k: v for k, v in wifi.items() if v},
+            "wifi_radio": {
+                "2.4ghz": {"channel": (radio.get("wlan0") or {}).get("channel")},
+                "5ghz": {"channel": (radio.get("wlan4") or {}).get("channel")},
+            },
             "telnet": {
                 "uptime": snapshot.get("uptime"),
                 "temperature": snapshot.get("temperature"),

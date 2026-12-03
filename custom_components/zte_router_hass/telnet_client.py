@@ -413,6 +413,46 @@ CONFIG_TABLES = (
 )
 
 
+def _first_line(text: str | None) -> str | None:
+    for line in (text or '').splitlines():
+        line = line.strip()
+        if line:
+            return line
+    return None
+
+
+WIFI_ROLES = {
+    'DEV.WIFI.AP1': ('wifi', '2.4ghz'),
+    'DEV.WIFI.AP2': ('guest_wifi', '2.4ghz'),
+    'DEV.WIFI.AP3': ('wifi_compat', '2.4ghz'),
+    'DEV.WIFI.AP5': ('wifi', '5ghz'),
+    'DEV.WIFI.AP6': ('guest_wifi', '5ghz'),
+    'DEV.WIFI.AP7': ('wifi_compat', '5ghz'),
+}
+
+
+def parse_wifi(text: str) -> dict[str, Any]:
+    """``sendcmd 1 DB pf WLANCfg`` 导出内容 → 与 Web 同形的 wifi/guest/compat。"""
+    out: dict[str, Any] = {'wifi': {'main': {}}, 'guest_wifi': {}, 'wifi_compat': {}}
+    for block in re.findall(r'<Row No="\d+">(.*?)</Row>', text, re.S):
+        row = dict(re.findall(r'<DM name="([^"]+)" val="([^"]*)"', block))
+        role = WIFI_ROLES.get(row.get('ViewName', ''))
+        if not role:
+            continue
+        section, band = role
+        entry = {
+            'ssid': row.get('ESSID') or '',
+            'enabled': (row.get('Enable') or '0') == '1',
+            'hidden': (row.get('ESSIDHideEnable') or '0') == '1',
+            'inst_id': row.get('ViewName') or '',
+        }
+        if section == 'wifi':
+            out['wifi']['main'][band] = entry
+        else:
+            out[section][band] = entry
+    return out
+
+
 def parse_config(outputs: dict[str, str]) -> dict[str, Any]:
     """把配置类 DB 表解析成集成内部使用的形状（与 Web 的 key 对齐）。"""
     def table(name: str) -> list[dict[str, str]]:
@@ -486,6 +526,11 @@ def collect(session: TelnetSession, full: bool = False,
             extra.append('sendcmd 1 DB p WLANCfg')
         extra.extend(f'hostapd_cli -i {iface} status' for iface in ap_ifaces)
         extra.extend(f'sendcmd 1 DB p {table}' for table in CONFIG_TABLES)
+        # WLANCfg 用 pf 导出：p 输出会把 ESSID 掩码成 ***
+        extra.extend(['sendcmd 1 DB pf WLANCfg', 'cat /var/tmp/dbtable'])
+        extra.extend(['cat /proc/zte/verinfo/softVersion',
+                      'cat /proc/zte/verinfo/hardVersion',
+                      'cat /proc/zte/verinfo/verdate', 'date'])
         if caps.get('has_switchtst'):
             extra.extend(f'switchtst -gpstatics {port}' for port in switch_ports)
 
@@ -521,6 +566,16 @@ def collect(session: TelnetSession, full: bool = False,
         snapshot['radios'] = {iface: parse_hostapd_status(outputs.get(f'hostapd_cli -i {iface} status', ''))
                               for iface in ap_ifaces}
         snapshot['config'] = parse_config(outputs)
+        snapshot['wifi'] = parse_wifi(outputs.get('cat /var/tmp/dbtable', ''))
+        snapshot['device_info'] = {
+            'software_version': _first_line(outputs.get('cat /proc/zte/verinfo/softVersion')),
+            'hardware_version': _first_line(outputs.get('cat /proc/zte/verinfo/hardVersion')),
+            'firmware_date': _first_line(outputs.get('cat /proc/zte/verinfo/verdate')),
+            'local_time': _first_line(outputs.get('date')),
+        }
+        snapshot['radio'] = {iface: {'channel': (parse_hostapd_status(
+            outputs.get(f'hostapd_cli -i {iface} status', '')) or {}).get('channel')}
+            for iface in ap_ifaces}
         snapshot['switch_ports'] = {
             str(port): parse_switch_ports(outputs.get(f'switchtst -gpstatics {port}', ''))
             for port in switch_ports

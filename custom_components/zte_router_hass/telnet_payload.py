@@ -14,10 +14,14 @@ import time
 from typing import Any
 
 # WLANCfg 的 AP 编号 → 频段 / 是否访客（ZTE 常见约定，可用配置覆盖）
+# 实测（WLANCfg 导出，未掩码）：
+# AP1=2.4G 主网  AP2=访客2.4G  AP3=兼容2.4G  AP4=Mesh 2.4G
+# AP5=5G 主网   AP6=访客5G    AP7=兼容5G    AP8=Mesh 5G
 AP_BAND = {
-    'AP1': '2.4G', 'AP2': '2.4G', 'AP3': '2.4G', 'AP4': '5G',
+    'AP1': '2.4G', 'AP2': '2.4G', 'AP3': '2.4G', 'AP4': '2.4G',
     'AP5': '5G', 'AP6': '5G', 'AP7': '5G', 'AP8': '5G',
 }
+MESH_APS = {'AP4', 'AP8'}
 GUEST_APS = {'AP2', 'AP6'}
 IFACE_BAND = {'wlan0': '2.4G', 'wlan3': '2.4G', 'wlan4': '5G', 'wlan7': '5G'}
 
