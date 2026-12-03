@@ -162,8 +162,8 @@ class TestReclaimGrace(unittest.TestCase):
 class TestDeviceDisplayName(unittest.TestCase):
     """设备显示名必须与路由器后台一致：DevName 优先，HostName 兜底。
 
-    实测案例：旁路由 那台 DevName="旁路由"、HostName="设备D"（历史缓存），
-    后台显示 旁路由，集成不能取 HostName。
+    实测案例：某台设备 DevName 与后台一致，而 HostName 是历史缓存的旧名字，
+    集成不能取 HostName。
     """
 
     def test_prefers_dev_name_over_host_name(self) -> None:

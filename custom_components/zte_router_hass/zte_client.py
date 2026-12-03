@@ -155,8 +155,8 @@ def _device_display_name(instance: dict[str, Any]) -> str:
 
     ``DevName`` 是后台"在线设备"列表显示的名字（用户在 App/后台命名的或
     厂商指纹结果），``HostName`` 是设备自报的 DHCP 主机名。两者可能打架：
-    实测某台 旁路由 的 ``HostName`` 被历史缓存写成 "设备D"，而后台
-    显示的是 ``DevName`` = "旁路由"。因此必须以 ``DevName`` 优先。
+    实测某台设备的 ``HostName`` 被历史缓存写成别的设备名，而后台显示的
+    是 ``DevName``。因此必须以 ``DevName`` 优先。
     """
     for key in ("DevName", "HostName", "DisplayedType"):
         value = (instance.get(key) or "").strip()

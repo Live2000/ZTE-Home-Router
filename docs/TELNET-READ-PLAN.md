@@ -228,7 +228,7 @@ Coordinator（单一）
 
 **旁路由场景**：网络中有一台旁路由（MAC `<旁路由MAC>`、IP `<旁路由IP>`），同时充当网关和代理，部分设备的流量会经它转发。
 
-先澄清字段语义（实测，见附录 C）：`localnet_lan_info_lua` 里同一台设备有两个名字 —— `DevName` 是后台显示名（用户命名或指纹结果），`HostName` 是设备自报的 DHCP 主机名（如 `brand_model_xxxx`），后者可能被历史缓存污染（实测出现过同一 MAC 挂着别的设备名的情况）。**后台 UI 显示 `DevName`，所以 UI 是对的**；旧实现 `get_lan_devices()` 取的是 `HostName or DevName`，导致 HA 里显示的设备和后台不一致——该缺陷已在 **v1.0.7** 修复（`_device_display_name()`，`DevName` 优先）。
+先澄清字段语义（实测，见附录 C）：`localnet_lan_info_lua` 里同一台设备有两个名字 —— `DevName` 是后台显示名（用户命名或指纹结果），`HostName` 是设备自报的 DHCP 主机名（形如 `brand_model_xxxx`），后者可能被历史缓存污染（实测出现过同一 MAC 挂着别的设备名的情况）。**后台 UI 显示 `DevName`，所以 UI 是对的**；旧实现 `get_lan_devices()` 取的是 `HostName or DevName`，导致 HA 里显示的设备和后台不一致——该缺陷已在 **v1.0.7** 修复（`_device_display_name()`，`DevName` 优先）。
 
 处理策略：
 
