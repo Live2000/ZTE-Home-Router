@@ -6,7 +6,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41BDF5.svg)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-1.0.35-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
+[![Version](https://img.shields.io/badge/version-1.0.36-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Live2000&repository=ZTE-Home-Router&category=integration)
@@ -43,7 +43,8 @@
 
 | 版本 | 改动 |
 | :-- | :-- |
-| **v1.0.35**（当前） | **更多字段下沉到 Telnet**：`DevInfo` 提供型号 / 厂商 / 序列号 / 固件版本；`NatPtMapping` 提供端口转发数；`MultiAPDomain` + `MultiAPMaster` 提供漫游阈值；`SNTP` / `TimeSynInfo` 提供 NTP 状态。 |
+| **v1.0.36**（当前） | **LAN 设备画像增强**：从 `LaninfoDev` 补充频段 / RSSI / SNR / 父设备 / 终端类型 / 上下行流量，作为 `WLANAD` 与 `hostapd` 的兜底；漫游阈值优先取 `DomainUsed=1` 的域。 |
+| **v1.0.35** | **更多字段下沉到 Telnet**：`DevInfo` 提供型号 / 厂商 / 序列号 / 固件版本；`NatPtMapping` 提供端口转发数；`MultiAPDomain` + `MultiAPMaster` 提供漫游阈值；`SNTP` / `TimeSynInfo` 提供 NTP 状态。 |
 | **v1.0.34** | **LAN 设备在线状态改用 `LaninfoDev` 表**：Web 的 `localnet_lan_info_lua` 实际来源是 `DEV.Hosts.LaninfoDev`，Telnet 侧也有同名表，`Active` 更准确，不再受 `AccessDev.Active` 滞后影响。 |
 | **v1.0.33** | **离线判定回退到 AccessDev.Active**：`AccessDev.Active` 重新生效；`ip neigh FAILED` 需连续两轮才判定离线，避免内核探测引起的在线-离线抖动。 |
 | **v1.0.31** | **设备映射写入移出事件循环**：避免 Web 慢周期写 `zte_router_hass.devices.json` 时阻塞事件循环。 |

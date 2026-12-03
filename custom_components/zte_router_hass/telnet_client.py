@@ -406,6 +406,14 @@ def build_clients(access_dev: list[dict[str, str]],
             'last_connection': row.get('ActiveTime') or row.get('InactiveTime') or '',
             'online_time': int(row.get('OnlineTime') or 0),
             'vendor_class': row.get('VendorClassID') or '',
+            # LaninfoDev 提供的设备画像 / 流量，作为 WLANAD / hostapd 的兜底
+            'band': row.get('Band') or '',
+            'rssi': _int(row.get('Rssi')),
+            'snr': _int(row.get('snr')),
+            'parent_device': row.get('ParentDeviceName') or '',
+            'device_type': row.get('Type') or row.get('DevType') or '',
+            'sta_rx_bytes': _int(row.get('BytesReceived')) or 0,
+            'sta_tx_bytes': _int(row.get('ByetsSend')) or 0,
         }
 
     for row in wlan_ad:
@@ -482,7 +490,11 @@ def parse_dev_info(rows: list[dict[str, str]]) -> dict[str, Any]:
 def parse_roam_thresholds(domain_rows: list[dict[str, str]],
                           master_rows: list[dict[str, str]]) -> dict[str, Any]:
     """``MultiAPDomain`` + ``MultiAPMaster`` → 漫游阈值与开关。"""
-    domain = domain_rows[0] if domain_rows else {}
+    # 有多个 SSID 域时，只取当前生效的域，避免误读访客网络的阈值
+    domain = next((row for row in domain_rows
+                   if (row.get('DomainUsed') or '') == '1'), None)
+    if domain is None:
+        domain = domain_rows[0] if domain_rows else {}
     master = master_rows[0] if master_rows else {}
     return {
         'rssi_24g': _int(domain.get('RoamRssiLmt24G')) or 0,

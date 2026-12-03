@@ -78,7 +78,8 @@ def to_lan_devices(snapshot: dict[str, Any], mapping: Any = None,
         cached_wifi = (getattr(entry, 'conn_type', '') == 'WiFi'
                        and not iface.startswith('wlan'))
         conn_type = 'WiFi' if (iface.startswith('wlan') or cached_wifi) else 'LAN'
-        band = _band_of(client) or (getattr(entry, 'band', '') if cached_wifi else '')
+        band = (client.get('band') or _band_of(client)
+                or (getattr(entry, 'band', '') if cached_wifi else ''))
 
         devices.append({
             'mac': mac.lower(),
@@ -91,8 +92,8 @@ def to_lan_devices(snapshot: dict[str, Any], mapping: Any = None,
             'band': band,
             'rssi': str(client['rssi']) if client.get('rssi') is not None else '0',
             'is_guest': bool(getattr(entry, 'is_guest', False)) or (_ap_of(client) in GUEST_APS),
-            'parent_device': getattr(entry, 'parent', '') or '',
-            'device_type': getattr(entry, 'dev_type', '') or '',
+            'parent_device': getattr(entry, 'parent', '') or client.get('parent_device') or '',
+            'device_type': getattr(entry, 'dev_type', '') or client.get('device_type') or '',
             'online_time': str(client.get('online_time') or 0),
             'down_speed': _kb(prev.get('sta_rx_bytes'), client.get('sta_rx_bytes'), seconds),
             'up_speed': _kb(prev.get('sta_tx_bytes'), client.get('sta_tx_bytes'), seconds),
