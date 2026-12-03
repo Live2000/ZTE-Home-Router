@@ -2,7 +2,7 @@
 
 # ZTE Home Router
 
-**中兴家用路由器 Home Assistant 集成 · Live2000 维护版**
+**中兴家用路由器 Home Assistant 集成 · 自用版**
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41BDF5.svg)](https://www.home-assistant.io/)
@@ -17,27 +17,39 @@
 
 ## 简介
 
-把中兴家用路由器（Vue 管理界面的 Wi-Fi 6 / Wi-Fi 7 机型）接进 Home Assistant：每个连网终端一个 `device_tracker`（含 IP、App 里设的备注名、频段、RSSI、上下行实时速率），每个射频 / 主 SSID / 访客网 / Wi-Fi 5 兼容网一个开关，WAN 与 Wi-Fi 健康状况一组传感器。全程走局域网，不经过云端，不搭 MQTT 桥，不改路由器固件。
+把中兴家用路由器接进 Home Assistant。与上游版本最大的不同：**读取通道换成了 Telnet**。
 
-已实测：**巡天 BE5100 Pro+（ZXSLC SR7110 / SR7115），固件 V1.0.0.4B8.8000，Mesh 主机 + 从机**。其余走同一套 `?_type=vueData|hiddenData|vuejsonData&_tag=...` 接口的机型大概率可用，具体见下方机型表。
+| 数据 | 通道 | 频率 |
+| :-- | :-- | :-- |
+| 设备列表、连接类型、频段、RSSI、实时速率、在线状态 | **Telnet** | 5 秒 |
+| Wi-Fi 配置、WAN 状态、DMZ / DDNS / QoS / 定时任务、版本信息 | **Telnet** | 5–300 秒 |
+| Wi-Fi 开关、隐藏 SSID、重启等写操作 | Web | 触发式 |
+| 型号、序列号、工作模式、漫游阈值、端口转发数、拓扑 | Web | 默认 3600 秒，可设 0（仅启动 / 手动同步） |
+| 设备名 / 类型 / 父节点 / 备注名 | 本地映射文件 | 新设备或手动同步时更新 |
 
-> **本仓库是 fork，不是上游。**
-> 源自 [MarcPolaris/ZTE-Home-Router](https://github.com/MarcPolaris/ZTE-Home-Router)（MIT License，版权归原作者），基线 `f1dcbdc`（上游 v1.0.2，2026-11-08）。上游停更后由本仓库接手维护，原则是**只修不改**：修缺陷、补测试、跟随 Home Assistant 版本，不重写架构、不换实体 ID。
-> **安装、提 issue、看版本都以本仓库为准**——下文所有安装地址、徽章、issue 链接均已指向 `Live2000/ZTE-Home-Router`。本仓库不会向上游提交 PR 或 issue；上游若有新提交，评估后自行 cherry-pick。
+这样稳态下几乎不占用路由器的管理会话，不会再和浏览器、中兴智慧生活 App 互踢；数据也比 Web 接口更细（每个终端的 SNR、MCS、PHY 速率、NIC 错误计数等）。
 
-*This is a community-maintained fork of [MarcPolaris/ZTE-Home-Router](https://github.com/MarcPolaris/ZTE-Home-Router) (MIT). Install from this repository — fixes, tests and HA-version updates are maintained here; nothing is sent back upstream.*
+**Telnet 怎么开**：思路来自 [mkst/zte-config-utility](https://github.com/mkst/zte-config-utility)。大致流程是——在路由器后台备份配置 → 用该工具解密 `config.bin` → 把 `TelnetCfg` 里的 `TS_Enable` / `Lan_Enable` 置 1、设置 `TS_UPwd` → 重新加密并恢复配置 → 重启后用 `root` 登录。本集成**不包含**任何开启 Telnet 的代码，需要你事先自行开通（固件升级可能重置，注意备份原始配置）。
+
+已实测：**巡天 BE5100 Pro+（ZXSLC SR7110 / SR7115），固件 V1.0.0.4B8.8000，Mesh 主机 + 从机**。
+
+> **本仓库是自用版，源自上游 fork。**
+> 基于 [MarcPolaris/ZTE-Home-Router](https://github.com/MarcPolaris/ZTE-Home-Router)（MIT License，版权归原作者），基线 `f1dcbdc`（上游 v1.0.2，2026-11-08）。上游停更后在此继续维护，并从 v1.0.9 起把读取通道改为 Telnet 优先——这一点与上游的纯 Web 实现有实质差别，但实体 ID、命名与配置方式保持兼容。
+> 安装、提 issue、看版本都以本仓库为准；本仓库不会向上游提交 PR 或 issue。
+
+*This is a self-maintained fork of [MarcPolaris/ZTE-Home-Router](https://github.com/MarcPolaris/ZTE-Home-Router) (MIT). Reads are served by Telnet (see above), writes still use the router web API; entities and configuration stay compatible with upstream.*
 
 ## 本仓库改了什么
 
 | 版本 | 改动 |
 | :-- | :-- |
-| **v1.0.8** | 引入 Telnet 采集（当时作为 Web 失败时的兜底），新增设备映射与对应配置项。 |
 | **v1.0.14**（当前） | **Web 访问改为按需**：Telnet 模式下「Web 配置刷新间隔」默认改为 **3600 秒**，可设为 **0**（只在启动与手动同步时访问 Web）。新增服务 `zte_router_hass.refresh_web` 与同名按钮，随时手动拉一次 Web 数据。 |
 | **v1.0.13** | **WAN 协商速率改由 Telnet 读取**（`InterfaceStatus` 的 `ETH_WAN.UpCurrBitRate`，实测 2500 Mbps）；原先 Web 的 `ports` 接口在本机型返回空，这个实体一直是 `unknown`。 |
 | **v1.0.12** | **Wi-Fi 配置与版本信息改由 Telnet 读取**：主网/访客/兼容网的 SSID、开关、隐藏状态，2.4G/5G 信道，软硬件版本与固件日期，全部从设备本地取（`sendcmd 1 DB pf` 导出的表未做掩码）。同时修正 AP↔频段映射（AP4 是 Mesh 2.4G，AP5 才是 5G 主网）。 |
 | **v1.0.11** | **配置类数据也下沉 Telnet**：DMZ、DDNS、QoS、LED 定时、自动重启、Wi-Fi 定时、双 WAN、Mesh 开关改由 Telnet 每 300 秒读取（与 Web 逐项对拍过）；新增**阈值告警**（NAT 会话数、2.4G/5G 错误增速、板温），发出事件 `zte_router_hass_alert` 与持久通知；Telnet 专有实体在固件缺能力时显示 `unavailable` 而不是 0。 |
 | **v1.0.10** | **Telnet 专有实体 + WAN 数据下沉**：新增 NAT 会话数、每核 CPU、2.4G/5G 接口错误数、板温（默认关闭）、LAN1-3 每口收发流量（默认关闭）；WAN IP / 网关 / 收发字节 / 实时速率 / 运行时间改由 Telnet 每 5 秒刷新，Web 只在 300 秒的配置刷新与写操作时访问。 |
 | **v1.0.9** | **Telnet 改为主数据源**：设备列表、连接类型、频段、实时速率、在线状态全部由 Telnet 每 5 秒采集，**Web 只在写操作和「Web 配置刷新间隔」（默认 300 秒）时访问**，用来更新 DMZ / QoS / 家长控制这类 telnet 取不到的配置实体。默认关闭，开启后管理会话几乎不再被抢占。 |
+| **v1.0.8** | 引入 Telnet 采集（当时作为 Web 失败时的兜底），新增设备映射与对应配置项。 |
 | **v1.0.7** | **设备名与后台对齐**：`localnet_lan_info_lua` 同时返回 `DevName`（后台显示名）与 `HostName`（DHCP 主机名），原实现优先取 `HostName`，导致 HA 里设备名与路由器后台不一致（实测：后台名字被 DHCP 主机名覆盖）。改为 `DevName` 优先，新增 4 项回归测试，现共 14 项。 |
 | **v1.0.6** | WAN 接收/发送流量改为 `TOTAL_INCREASING`，修复路由器重启后计数器归零导致的负增量。 |
 | **v1.0.5** | `device_tracker` 状态改为「在线 / 离线」（固定设备没有位置语义），不再用基类的 `home` / `not_home`。 |
@@ -46,10 +58,6 @@
 | v1.0.2 | 上游基线 `f1dcbdc`（MarcPolaris），本仓库起点，代码未改动。 |
 
 改动明细与已知限制记录在维护者的本地笔记中（不随仓库发布）。
-
-运行测试（只需要 `requests` + `cryptography`，不必装 Home Assistant）：
-
-
 
 ## 安装
 
@@ -64,9 +72,18 @@
 
 配置项（主机地址 / 用户名 / 密码 / 轮询间隔）、实体清单、自动化示例、协议要点与排障，见下方 [中文文档](#简体中文)。
 
+### 启用 Telnet 读取（推荐）
+
+1. 先在路由器上开通 Telnet（做法见顶部 [简介](#简介)），确认能用 `root` 登录；
+2. 集成 → **配置** → 勾选「Telnet 作为主数据源」，填写端口（默认 23）、用户名、密码；
+3. 设备映射文件 `devices.json` 用于记录设备名 / 类型 / 父节点 / 固定 IP，放在 HA 配置目录，选项里填文件名。不提供也能跑，只是设备名会退回 DHCP 主机名；
+4. 「Web 配置刷新间隔」默认 **3600 秒**，填 **0** 表示只在启动与手动同步时访问 Web（设备页按钮「同步 Web 数据」，或服务 `zte_router_hass.refresh_web`）。
+
+不开启 Telnet 时集成会退回纯 Web 模式（5 秒快速轮询 + 30 秒完整轮询），功能与上游一致。
+
 ## 简体中文
 
-> 本节为上游 README 中文原文。实体清单、配置表、自动化示例、协议要点、排障表均保持原样以尊重原作者，仅把安装地址、徽章与 issue 链接改到本仓库。
+> 本节是上游 README 的中文原文，描述的是**上游的纯 Web 实现**（协议来自 Vue 管理界面的 `?_type=...&_tag=...` 接口）。本自用版已把读取通道换成 Telnet，实体清单与使用方式仍然适用，但「工作原理 / 协议要点」两节反映的是上游行为。
 
 把一台中兴家用路由器变成 Home Assistant 里的一等公民：每个连网终端变成跟踪实体，每个射频和 SSID 变成开关，WAN / Wi-Fi 健康状况变成传感器。全程走局域网，不经过云端，不搭 MQTT 桥，也不改路由器固件。
 
