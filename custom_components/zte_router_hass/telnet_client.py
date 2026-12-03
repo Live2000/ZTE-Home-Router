@@ -399,11 +399,11 @@ def build_clients(access_dev: list[dict[str, str]],
         clients[mac] = {
             'mac': mac,
             'ip': row.get('IPAddress') or '',
-            'hostname': row.get('HostName') or '',
+            'hostname': row.get('DevName') or row.get('HostName') or '',
             'interface': row.get('Interface') or '',
             'active': row.get('Active') == '1',
-            'ipv6': row.get('IPV6Address') or '',
-            'last_connection': row.get('LastConnection') or '',
+            'ipv6': row.get('IPV6Addr') or row.get('IPV6Address') or '',
+            'last_connection': row.get('ActiveTime') or row.get('InactiveTime') or '',
             'online_time': int(row.get('OnlineTime') or 0),
             'vendor_class': row.get('VendorClassID') or '',
         }
@@ -568,7 +568,7 @@ def collect(session: TelnetSession, full: bool = False,
     tables: set[str] = caps.get('tables') or set()
 
     commands = [
-        'sendcmd 1 DB p AccessDev',
+        'sendcmd 1 DB p LaninfoDev',
         'sendcmd 1 DB p WLANAD',
         'sendcmd 1 DB p WANCPPPStatus',
         *[f'hostapd_cli -i {iface} all_sta' for iface in ap_ifaces],
@@ -604,7 +604,7 @@ def collect(session: TelnetSession, full: bool = False,
 
     sta_by_iface = {iface: parse_hostapd(outputs.get(f'hostapd_cli -i {iface} all_sta', ''))
                     for iface in ap_ifaces}
-    clients = build_clients(parse_db_table(outputs['sendcmd 1 DB p AccessDev']),
+    clients = build_clients(parse_db_table(outputs['sendcmd 1 DB p LaninfoDev']),
                             parse_db_table(outputs['sendcmd 1 DB p WLANAD']),
                             sta_by_iface)
 
