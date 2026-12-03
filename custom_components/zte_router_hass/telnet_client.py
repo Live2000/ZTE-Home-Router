@@ -461,6 +461,12 @@ def parse_config(outputs: dict[str, str]) -> dict[str, Any]:
     def flag(rows: list[dict[str, str]], key: str) -> bool:
         return bool(rows) and (rows[0].get(key) or '0') == '1'
 
+    def clock(hour: Any, minute: Any) -> str | None:
+        try:
+            return f"{int(str(hour).strip()):02d}:{int(str(minute).strip()):02d}"
+        except (TypeError, ValueError):
+            return None
+
     dmz = table('FWDMZ')
     ddns = table('DDNSClient')
     qos = table('QOSBasic')
@@ -470,6 +476,25 @@ def parse_config(outputs: dict[str, str]) -> dict[str, Any]:
     p1905 = table('P1905DeviceInfo')
     dual = table('dualWan')
 
+    timer_row = timer[0] if timer else {}
+    wifi_timer: dict[str, Any] = {'enabled': flag(timer, 'TimerEnable')}
+    start = (clock(timer_row.get('TimeStartHour'), timer_row.get('TimeStartMin'))
+             or clock(timer_row.get('StartHour'), timer_row.get('StartMin')))
+    end = (clock(timer_row.get('TimeEndHour'), timer_row.get('TimeEndMin'))
+           or clock(timer_row.get('EndHour'), timer_row.get('EndMin')))
+    if not (start and end):
+        match = re.search(
+            r'(\d{1,2}):(\d{2})\s*[-~]\s*(\d{1,2}):(\d{2})',
+            str(timer_row.get('TimeSetRule') or ''),
+        )
+        if match:
+            start = start or clock(match.group(1), match.group(2))
+            end = end or clock(match.group(3), match.group(4))
+    if start:
+        wifi_timer['start'] = start
+    if end:
+        wifi_timer['end'] = end
+
     return {
         'dmz': {'enable': flag(dmz, 'Enable')},
         'ddns': {
@@ -477,7 +502,7 @@ def parse_config(outputs: dict[str, str]) -> dict[str, Any]:
             'status': (ddns[0].get('Status') if ddns else '') or 'Disconnected',
         },
         'qos': {'enable': flag(qos, 'Enable')},
-        'wifi_timer': {'enabled': flag(timer, 'TimerEnable')},
+        'wifi_timer': wifi_timer,
         'system': {
             'led': {'schedule_enabled': flag(led, 'LedSchedule')},
             'auto_restart': {'enabled': flag(autoboot, 'Enable')},
@@ -515,16 +540,16 @@ def collect(session: TelnetSession, full: bool = False,
         'cat /proc/net/arp',
         'cat /proc/net/nf_conntrack | wc -l',
         'cat /proc/tempsensor',
+        'sendcmd 1 DB p InterfaceStatus',
+        *[f'hostapd_cli -i {iface} status' for iface in ap_ifaces],
     ]
     extra: list[str] = []
     if full:
         if 'DHCPSHostInfo' in tables:
             extra.append('sendcmd 1 DB p DHCPSHostInfo')
-        if 'InterfaceStatus' in tables:
-            extra.append('sendcmd 1 DB p InterfaceStatus')
+
         if 'WLANCfg' in tables:
             extra.append('sendcmd 1 DB p WLANCfg')
-        extra.extend(f'hostapd_cli -i {iface} status' for iface in ap_ifaces)
         extra.extend(f'sendcmd 1 DB p {table}' for table in CONFIG_TABLES)
         # WLANCfg 用 pf 导出：p 输出会把 ESSID 掩码成 ***
         extra.extend(['sendcmd 1 DB pf WLANCfg', 'cat /var/tmp/dbtable'])
@@ -549,7 +574,8 @@ def collect(session: TelnetSession, full: bool = False,
         'caps': caps,
         'clients': clients,
         'wan': {k: wan.get(k) for k in ('LocalIPAddr', 'RemoteIP', 'DNS1', 'DNS2', 'PeerMAC',
-                                        'SessionID', 'MRU', 'OnLineTime', 'ConnStatus')} if wan else {},
+                                        'SessionID', 'MRU', 'OnLineTime', 'ConnStatus',
+                                        'IF_ID')} if wan else {},
         'counters': parse_net_dev(outputs['cat /proc/net/dev']),
         'arp': parse_arp(outputs['cat /proc/net/arp']),
         'uptime': parse_uptime(outputs['cat /proc/uptime']),
@@ -558,13 +584,16 @@ def collect(session: TelnetSession, full: bool = False,
         'conntrack': _int(re.sub(r'\D', '', outputs['cat /proc/net/nf_conntrack | wc -l'] or '')),
     }
 
+    snapshot['if_status'] = parse_db_table(outputs.get('sendcmd 1 DB p InterfaceStatus', ''))
+    snapshot['radios'] = {iface: parse_hostapd_status(outputs.get(f'hostapd_cli -i {iface} status', ''))
+                          for iface in ap_ifaces}
+    snapshot['radio'] = {iface: {'channel': (snapshot['radios'].get(iface) or {}).get('channel')}
+                         for iface in ap_ifaces}
+
     if full:
         snapshot['dhcp'] = {row.get('MacAddr', '').upper(): row
                             for row in parse_db_table(outputs.get('sendcmd 1 DB p DHCPSHostInfo', ''))}
-        snapshot['if_status'] = parse_db_table(outputs.get('sendcmd 1 DB p InterfaceStatus', ''))
         snapshot['wlan_cfg'] = parse_db_table(outputs.get('sendcmd 1 DB p WLANCfg', ''))
-        snapshot['radios'] = {iface: parse_hostapd_status(outputs.get(f'hostapd_cli -i {iface} status', ''))
-                              for iface in ap_ifaces}
         snapshot['config'] = parse_config(outputs)
         snapshot['wifi'] = parse_wifi(outputs.get('cat /var/tmp/dbtable', ''))
         snapshot['device_info'] = {
@@ -573,9 +602,6 @@ def collect(session: TelnetSession, full: bool = False,
             'firmware_date': _first_line(outputs.get('cat /proc/zte/verinfo/verdate')),
             'local_time': _first_line(outputs.get('date')),
         }
-        snapshot['radio'] = {iface: {'channel': (parse_hostapd_status(
-            outputs.get(f'hostapd_cli -i {iface} status', '')) or {}).get('channel')}
-            for iface in ap_ifaces}
         snapshot['switch_ports'] = {
             str(port): parse_switch_ports(outputs.get(f'switchtst -gpstatics {port}', ''))
             for port in switch_ports

@@ -59,6 +59,13 @@ def _firmware_date(raw: str | None) -> str | None:
     return None
 
 
+def _safe_int(value: Any) -> int | None:
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
 def _deep_merge(base: Any, patch: Any) -> Any:
     """两层深合并：telnet 只覆盖它有的字段，保留 Web 的其余字段。
 
@@ -75,6 +82,36 @@ def _deep_merge(base: Any, patch: Any) -> Any:
             result[key] = merged
         else:
             result[key] = value
+    return result
+
+
+def _pick_fields(source: Any, paths: tuple[str, ...]) -> dict[str, Any]:
+    """按 ``a.b.c`` 路径从 Web 快照里挑字段；空值不返回。
+
+    Telnet 主力模式下 Web 只用于补齐它确实拿不到的字段，不能整块合并，
+    否则 Web 的旧 WAN 状态会把 Telnet 5 秒级刷新出来的值覆盖回去。
+    """
+    result: dict[str, Any] = {}
+    for path in paths:
+        parts = path.split(".")
+        value: Any = source
+        for part in parts:
+            if not isinstance(value, dict) or part not in value:
+                value = None
+                break
+            value = value[part]
+        if value is None or value == "":
+            continue
+        if path.endswith("uptime_seconds") and value == 0:
+            continue
+        target = result
+        for part in parts[:-1]:
+            node = target.setdefault(part, {})
+            if not isinstance(node, dict):
+                break
+            target = node
+        else:
+            target[parts[-1]] = value
     return result
 
 
@@ -97,6 +134,18 @@ WEB_CONFIG_KEYS = (
     "device", "wifi_radio", "topology", "ntp", "band", "ports",
     "roam", "portfw", "pctrl",
 )
+
+# 这些字段 Web 能取到、Telnet 没有可靠来源；只按路径补齐，不整块覆盖。
+WEB_ONLY_FIELDS: dict[str, tuple[str, ...]] = {
+    "wan": (
+        "wan1.mac_address", "wan1.dns1", "wan1.dns2", "wan1.dns3",
+        "wan1.wan_uptime_seconds",
+        "ipv6.connection_status", "ipv6.global_address", "ipv6.lla",
+        "ipv6.gateway",
+    ),
+    "summary": ("access_dev_num",),
+    "wifi_timer": ("start", "end"),
+}
 
 
 class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -172,6 +221,17 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         wan = snapshot.get("wan") or {}
         down = _kbps(prev_ppp.get("rx_bytes"), ppp.get("rx_bytes"), seconds)
         up = _kbps(prev_ppp.get("tx_bytes"), ppp.get("tx_bytes"), seconds)
+        # 速率：有上一轮样本就出数（0 也照实显示），首轮没有样本才留空
+        has_prev = bool(prev_ppp) and seconds > 0
+        # 固件的 OnLineTime 可能是假值（实测 42949443 秒 ≈ 497 天），
+        # 超过路由器自身运行时长的一律丢弃，避免"去年"这种时间戳
+        wan_up = _safe_int(wan.get("OnLineTime"))
+        uptime = snapshot.get("uptime")
+        if wan_up is not None and (wan_up <= 0 or (uptime and wan_up > uptime + 120)):
+            wan_up = None
+        conn = (wan.get("ConnStatus") or "").strip()
+        wan_status = {"3": "Connected", "4": "Connected"}.get(conn)
+        wan_type = "PPPoE" if "PPP" in (wan.get("IF_ID") or "") else None
 
         config = snapshot.get('config') or {}
         wifi = snapshot.get('wifi') or {}
@@ -181,24 +241,27 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             KEY_LAN_DEVICES: to_lan_devices(snapshot, self.device_map, self._previous_telnet),
             "clients": to_clients(snapshot, self.device_map, self._previous_telnet),
             # 复用现有实体：只覆盖 telnet 能算准的字段，其余留给 300s 的 Web 刷新
-            "device": {
+            "device": {k: v for k, v in {
                 "uptime_seconds": snapshot.get("uptime"),
                 "software_version": info.get("software_version"),
                 "hardware_version": info.get("hardware_version"),
-            },
-            "wan": {"wan1": {
+            }.items() if v is not None},
+            # 只放入"确实取到"的字段：None 不覆盖 Web 已有的好值
+            "wan": {"wan1": {k: v for k, v in {
                 "ip_address": wan.get("LocalIPAddr") or None,
                 "gateway": wan.get("RemoteIP") or None,
                 "rx_bytes": ppp.get("rx_bytes"),
                 "tx_bytes": ppp.get("tx_bytes"),
-                "wan_uptime_seconds": int(wan.get("OnLineTime") or 0) or None,
-            }},
-            "summary": {
-                "wan_down_rate": f"{int(down)} Kbps" if down else None,
-                "wan_up_rate": f"{int(up)} Kbps" if up else None,
+                "wan_uptime_seconds": wan_up,
+                "connection_status": wan_status,
+                "connection_type": wan_type,
+            }.items() if v is not None}},
+            "summary": {k: v for k, v in {
+                "wan_down_rate": f"{int(down)} Kbps" if has_prev else None,
+                "wan_up_rate": f"{int(up)} Kbps" if has_prev else None,
                 # 协商速率：InterfaceStatus 里 ETH_WAN 行的 UpCurrBitRate（kbps）
                 "wan_speed": _wan_speed(snapshot.get("if_status") or []),
-            },
+            }.items() if v is not None},
             "fwver": {"ver_date": _firmware_date(info.get("firmware_date"))},
             **config,
             **{k: v for k, v in wifi.items() if v},
@@ -264,8 +327,23 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else:
                 # 只取配置类 key：设备与客户端数据继续以 telnet 为准
                 for key in WEB_CONFIG_KEYS:
-                    if key in web_slow:
+                    if key not in web_slow:
+                        continue
+                    try:
                         data[key] = _deep_merge(data.get(key), web_slow[key])
+                    except Exception as err:  # noqa: BLE001 - 单个 key 出错不影响整轮
+                        _LOGGER.debug("Merging %s failed: %s", key, err)
+                for key, paths in WEB_ONLY_FIELDS.items():
+                    source = web_slow.get(key)
+                    if not isinstance(source, dict):
+                        continue
+                    patch = _pick_fields(source, paths)
+                    if not patch:
+                        continue
+                    try:
+                        data[key] = _deep_merge(data.get(key), patch)
+                    except Exception as err:  # noqa: BLE001 - 单个 key 出错不影响整轮
+                        _LOGGER.debug("Merging web-only %s failed: %s", key, err)
         return data
 
     async def _web_update(self) -> dict[str, Any]:
