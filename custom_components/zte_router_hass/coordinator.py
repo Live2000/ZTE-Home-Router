@@ -191,6 +191,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._force_web = True   # 首次启动总是拉一次 Web
         self._last_web_probe = 0.0  # Web-only 字段缺失时的限频重试
         self._last_targeted_probe = 0.0
+        self._web_debug: dict[str, Any] = {}
 
     @property
     def device_name(self) -> str:
@@ -389,17 +390,25 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 try:
                     web_wan = await self.hass.async_add_executor_job(self.client.get_wan_status)
                     patch = _pick_fields(web_wan, WEB_ONLY_FIELDS["wan"])
+                    self._web_debug["wan_uptime_from_web"] = (
+                        (patch.get("wan1") or {}).get("wan_uptime_seconds")
+                    )
                     if patch:
                         data["wan"] = _deep_merge(data.get("wan"), patch)
+                        self._web_debug.pop("wan_error", None)
                 except (ZTESessionYielded, ZTEAuthError, ZTEConnectionError, ZTECommandError) as err:
+                    self._web_debug["wan_error"] = f"{type(err).__name__}: {err}"
                     _LOGGER.debug("Targeted WAN refresh failed: %s", err)
             if not (data.get("fwver") or {}).get("ver_date"):
                 try:
                     web_fw = await self.hass.async_add_executor_job(self.client.get_firmware_date)
                     patch = _pick_fields(web_fw, ("ver_date",))
+                    self._web_debug["fw_patch"] = patch
                     if patch:
                         data["fwver"] = _deep_merge(data.get("fwver"), patch)
+                        self._web_debug.pop("fw_error", None)
                 except (ZTESessionYielded, ZTEAuthError, ZTEConnectionError, ZTECommandError) as err:
+                    self._web_debug["fw_error"] = f"{type(err).__name__}: {err}"
                     _LOGGER.debug("Targeted firmware refresh failed: %s", err)
         return data
 
@@ -450,6 +459,10 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @property
     def lan_devices(self) -> list[dict[str, Any]]:
         return (self.data or {}).get(KEY_LAN_DEVICES, []) or []
+
+    @property
+    def web_debug(self) -> dict[str, Any]:
+        return dict(self._web_debug)
 
     # ------------------------------------------------------------------
     # pause / resume polling (mirrors zte_tracker's pause switch)

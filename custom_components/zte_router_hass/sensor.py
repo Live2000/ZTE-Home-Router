@@ -724,6 +724,13 @@ class ZTESensor(ZTEEntity, SensorEntity):
                 for dev in self.coordinator.lan_devices
             ]
             return {"lan_devices": devices}
+        if self.entity_description.key == "wan_uptime":
+            return {
+                "raw_wan_uptime_seconds": dig(
+                    self.coordinator.data or {}, "wan", "wan1", "wan_uptime_seconds"
+                ),
+                "web_debug": self.coordinator.web_debug,
+            }
         if self.entity_description.key == "mesh":
             topo = self.coordinator.data.get("topology") or {}
             agents = [

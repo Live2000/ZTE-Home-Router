@@ -6,7 +6,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41BDF5.svg)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-1.0.22-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
+[![Version](https://img.shields.io/badge/version-1.0.23-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Live2000&repository=ZTE-Home-Router&category=integration)
@@ -43,7 +43,8 @@
 
 | 版本 | 改动 |
 | :-- | :-- |
-| **v1.0.22**（当前） | **定点补 WAN 时长 / 固件日期**：`poll_all` 里单个 reader 失败会让这两个字段长期缺失；现在缺失时限频直接调用 `get_wan_status()` / `get_firmware_date()` 补齐，不再依赖整批 Web 轮询。 |
+| **v1.0.23**（当前） | **兜底恢复旧终端实体并暴露 WAN 诊断**：设备跟踪器从 HA 实体注册表恢复设备映射里已不存在的旧终端，显示「离线」；WAN 连接时长实体增加 `raw_wan_uptime_seconds` / `web_debug` 属性，便于直接定位 Web 补数失败原因。 |
+| **v1.0.22** | **定点补 WAN 时长 / 固件日期**：`poll_all` 里单个 reader 失败会让这两个字段长期缺失；现在缺失时限频直接调用 `get_wan_status()` / `get_firmware_date()` 补齐，不再依赖整批 Web 轮询。 |
 | **v1.0.21** | **修掉两个实测残留**：Telnet 快周期不再用 `None` 覆盖 Web 补上的 `fwver.ver_date`，固件发布日期可以保持；离线终端补齐不再要求 `seen` 时间戳，设备映射里的旧/手工记录也会生成 `device_tracker`，显示「离线」。 |
 | **v1.0.20** | **修复 v1.0.19 遗留的三处问题**：`iwconfig` 的 Bit Rate 正则原来只取数字不取单位，Wi-Fi 理论速率仍 `unknown`；把 `fwver` 加入 Web 配置白名单，并对缺失的 WAN 时长 / 固件日期做 60 秒限频补偿；把设备映射里「曾见过但当前离线」的终端补回 `lan_devices`，这些终端的 `device_tracker` 重启后显示「离线」而不是「不可用」。 |
 | **v1.0.19** | **修正 v1.0.18 的字段归类**：实测确认 DNS1/2、IPv6 连接状态、接入设备数、Wi-Fi 理论速率（`iwconfig` 的 `Bit Rate`，与 Web `MaxRate` 一致）Telnet 都能取到，改为快周期直接生成，不再等 Web；WAN MAC 本机 Web/Telnet 都拿不到（Web `MacAddr` 为空、`WANCPPPStatus.LLAddr=::`），继续由 Web 白名单补；Wi-Fi 定时时段在本固件的 `WlanTimeCfg` 里只有 `TimeSetRule=0` / `TimeMode=0`，数值语义未解码，仍由 Web 提供。 |

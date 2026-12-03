@@ -9,6 +9,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import async_get as async_get_device_registry
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -44,6 +45,27 @@ async def async_setup_entry(
     # add entities for whatever the first refresh already saw,
     # and keep listening for newly connected devices
     async_update_trackers()
+
+    # Telnet 只看到在线设备；设备映射里没有的旧终端靠实体注册表兜底，
+    # 否则重启后旧条目会一直停在 unavailable。
+    registry = er.async_get(hass)
+    prefix = f"{entry.entry_id}_tracker_"
+    restored: list[ZTEDeviceTracker] = []
+    for reg in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if reg.domain != "device_tracker" or not reg.unique_id.startswith(prefix):
+            continue
+        mac = reg.unique_id[len(prefix):].lower()
+        if not mac or mac in known_macs:
+            continue
+        known_macs.add(mac)
+        restored.append(ZTEDeviceTracker(coordinator, {
+            "mac": mac,
+            "hostname": reg.original_name or mac,
+            "active": False,
+        }))
+    if restored:
+        async_add_entities(restored)
+
     entry.async_on_unload(coordinator.async_add_listener(async_update_trackers))
 
 
