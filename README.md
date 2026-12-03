@@ -34,7 +34,7 @@
 已实测：**巡天 BE5100 Pro+（ZXSLC SR7110 / SR7115），固件 V1.0.0.4B8.8000，Mesh 主机 + 从机**。
 
 > **本仓库是自用版，源自上游 fork。**
-> 基于 [MarcPolaris/ZTE-Home-Router](https://github.com/MarcPolaris/ZTE-Home-Router)（MIT License，版权归原作者），基线 `f1dcbdc`（上游 v1.0.2，2026-11-08）。上游停更后在此继续维护，并从 v1.0.9 起把读取通道改为 Telnet 优先——这一点与上游的纯 Web 实现有实质差别，但实体 ID、命名与配置方式保持兼容。
+> 基于 [MarcPolaris/ZTE-Home-Router](https://github.com/MarcPolaris/ZTE-Home-Router)（MIT License，版权归原作者），基线 `f1dcbdc`（上游 v1.0.2，2026-11-08）。上游仍在正常更新，本仓库在自己的节奏上独立维护：从 v1.0.9 起把读取通道改为 Telnet 优先——这一点与上游的纯 Web 实现有实质差别，但实体 ID、命名与配置方式保持兼容。
 > 安装、提 issue、看版本都以本仓库为准；本仓库不会向上游提交 PR 或 issue。
 
 *This is a self-maintained fork of [MarcPolaris/ZTE-Home-Router](https://github.com/MarcPolaris/ZTE-Home-Router) (MIT). Reads are served by Telnet (see above), writes still use the router web API; entities and configuration stay compatible with upstream.*
