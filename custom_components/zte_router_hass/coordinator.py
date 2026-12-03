@@ -325,6 +325,14 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "radios": snapshot.get("radios") or {},
             },
         }
+        # 这些字段只在 Telnet 慢周期（full=True）里采集；
+        # 快周期不能输出 None 覆盖上一轮的数据，否则实体会闪回 unknown。
+        if "portfw_count" in snapshot:
+            payload["portfw"] = snapshot["portfw_count"]
+        if "roam" in snapshot:
+            payload["roam"] = snapshot["roam"]
+        if "ntp" in snapshot:
+            payload["ntp"] = snapshot["ntp"]
         self._emit_alerts(snapshot)
         self._previous_telnet = snapshot
         _LOGGER.debug("Telnet served %d devices", len(payload[KEY_LAN_DEVICES]))
