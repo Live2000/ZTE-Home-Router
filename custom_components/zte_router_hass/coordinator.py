@@ -35,6 +35,21 @@ _LOGGER = logging.getLogger(__name__)
 
 # Telnet 主力模式下，Web 配置类数据（DMZ/QoS/家长控制等）的默认刷新间隔
 TELNET_WEB_INTERVAL = 300
+def _wan_speed(rows: list[dict[str, Any]]) -> float | None:
+    """从 InterfaceStatus 取 WAN 口协商速率（Mbps）。"""
+    speeds = []
+    for row in rows:
+        if (row.get("Alias") or "").upper() == "ETH_WAN":
+            try:
+                value = int(row.get("UpCurrBitRate") or 0)
+            except (TypeError, ValueError):
+                continue
+            if value > 0:
+                speeds.append(value)
+    # 同一 WAN 可能有多行（含未生效的备份行），取最大非零值
+    return round(max(speeds) / 1000, 1) if speeds else None
+
+
 def _firmware_date(raw: str | None) -> str | None:
     """``20260520154407`` → ``2026-05-20``（与 Web 的 ver_date 同格式）。"""
     value = (raw or "").strip()
@@ -166,6 +181,8 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "summary": {
                 "wan_down_rate": f"{int(down)} Kbps" if down else None,
                 "wan_up_rate": f"{int(up)} Kbps" if up else None,
+                # 协商速率：InterfaceStatus 里 ETH_WAN 行的 UpCurrBitRate（kbps）
+                "wan_speed": _wan_speed(snapshot.get("if_status") or []),
             },
             "fwver": {"ver_date": _firmware_date(info.get("firmware_date"))},
             **config,
