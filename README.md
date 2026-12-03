@@ -6,7 +6,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41BDF5.svg)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-1.0.18-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
+[![Version](https://img.shields.io/badge/version-1.0.19-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Live2000&repository=ZTE-Home-Router&category=integration)
@@ -43,7 +43,8 @@
 
 | 版本 | 改动 |
 | :-- | :-- |
-| **v1.0.18**（当前） | **修复一批 `unknown` 与假 WAN 时长**：WAN 状态/连接类型/实时速率改由 Telnet 快周期计算；固件虚高 `OnLineTime`（实测 497 天）不再被当成 WAN 运行时长，避免「去年」，并改由 Web 补有效值；WAN 协商速率、2.4G/5G 信道纳入快周期；Web-only 的 WAN MAC、DNS、IPv6、接入设备数、Wi-Fi 理论速率与定时时段改为**按路径白名单补齐**，不再整块覆盖 Telnet 数据。 |
+| **v1.0.19**（当前） | **修正 v1.0.18 的字段归类**：实测确认 DNS1/2、IPv6 连接状态、接入设备数、Wi-Fi 理论速率（`iwconfig` 的 `Bit Rate`，与 Web `MaxRate` 一致）Telnet 都能取到，改为快周期直接生成，不再等 Web；WAN MAC 本机 Web/Telnet 都拿不到（Web `MacAddr` 为空、`WANCPPPStatus.LLAddr=::`），继续由 Web 白名单补；Wi-Fi 定时时段在本固件的 `WlanTimeCfg` 里只有 `TimeSetRule=0` / `TimeMode=0`，数值语义未解码，仍由 Web 提供。 |
+| **v1.0.18** | **修复一批 `unknown` 与假 WAN 时长**：WAN 状态/连接类型/实时速率改由 Telnet 快周期计算；固件虚高 `OnLineTime`（实测 497 天）不再被当成 WAN 运行时长，避免「去年」，并改由 Web 补有效值；WAN 协商速率、2.4G/5G 信道纳入快周期；当时把若干实际可由 Telnet 取得的字段暂归为 Web-only，v1.0.19 已按实测改正。 |
 | **v1.0.17** | **修复轮询合并崩溃**（`'int' object has no attribute 'items'`，端口转发数/家长控制数为整数时触发）；**选项页可直接修改路由器 IP、用户名、密码**（原先只能删掉集成重新添加）。 |
 | **v1.0.16** | **修复配置页默认值**：Telnet 模式下「Web 配置刷新间隔」表单原来预填 30（Web 模式的默认值），点保存会覆盖掉 3600 的默认；现在按模式预填，并会把旧版误存的 30 纠正为 3600。 |
 | **v1.0.15** | **终端属性增强**：`device_tracker` 新增 `snr` / `mcs` / `phy_tx_rate` / `phy_rx_rate` / `connected_time` 五个 Telnet 独有属性；README 新增「相比上游，Telnet 增加了什么」章节，列全新实体与修正项。 |

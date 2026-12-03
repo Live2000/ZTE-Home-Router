@@ -542,6 +542,7 @@ def collect(session: TelnetSession, full: bool = False,
         'cat /proc/tempsensor',
         'sendcmd 1 DB p InterfaceStatus',
         *[f'hostapd_cli -i {iface} status' for iface in ap_ifaces],
+        'iwconfig',
     ]
     extra: list[str] = []
     if full:
@@ -575,7 +576,7 @@ def collect(session: TelnetSession, full: bool = False,
         'clients': clients,
         'wan': {k: wan.get(k) for k in ('LocalIPAddr', 'RemoteIP', 'DNS1', 'DNS2', 'PeerMAC',
                                         'SessionID', 'MRU', 'OnLineTime', 'ConnStatus',
-                                        'IF_ID')} if wan else {},
+                                        'IF_ID', 'ConnStatus6')} if wan else {},
         'counters': parse_net_dev(outputs['cat /proc/net/dev']),
         'arp': parse_arp(outputs['cat /proc/net/arp']),
         'uptime': parse_uptime(outputs['cat /proc/uptime']),
@@ -585,6 +586,7 @@ def collect(session: TelnetSession, full: bool = False,
     }
 
     snapshot['if_status'] = parse_db_table(outputs.get('sendcmd 1 DB p InterfaceStatus', ''))
+    snapshot['iwconfig'] = parse_iwconfig(outputs.get('iwconfig', ''))
     snapshot['radios'] = {iface: parse_hostapd_status(outputs.get(f'hostapd_cli -i {iface} status', ''))
                           for iface in ap_ifaces}
     snapshot['radio'] = {iface: {'channel': (snapshot['radios'].get(iface) or {}).get('channel')}

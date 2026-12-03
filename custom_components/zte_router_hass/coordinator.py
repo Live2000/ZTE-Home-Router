@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import timedelta
 from typing import Any
 
@@ -49,6 +50,15 @@ def _wan_speed(rows: list[dict[str, Any]]) -> float | None:
                 speeds.append(value)
     # 同一 WAN 可能有多行（含未生效的备份行），取最大非零值
     return round(max(speeds) / 1000, 1) if speeds else None
+
+
+def _wifi_max_rate(raw: str | None) -> float | None:
+    """``iwconfig`` 的 ``344 Mb/s`` / ``4.323 Gb/s`` → Mbps。"""
+    match = re.match(r"([\d.]+)\s*([kmg]?)b/s", str(raw or "").strip(), re.I)
+    if not match:
+        return None
+    factor = {"": 1.0, "k": 0.001, "m": 1.0, "g": 1000.0}[match.group(2).lower()]
+    return round(float(match.group(1)) * factor, 1)
 
 
 def _firmware_date(raw: str | None) -> str | None:
@@ -122,14 +132,13 @@ def _kbps(prev: int | None, cur: int | None, seconds: float) -> float:
 
 
 # 这些 key 来自 Web 且 telnet 无法提供，慢周期刷新时只合并它们
-# telnet 已覆盖：dmz / ddns / qos / wifi_timer / system / roam / portfw /
-# pctrl / device.mesh_enabled / dual_wan；这里只剩它拿不到的
-# telnet 已覆盖：device(uptime/sw/hw/mesh) / wan / summary / fwver / ntp.local_time /
-# wifi / guest_wifi / wifi_compat / wifi_radio.channel / dmz / ddns / qos /
-# wifi_timer / system / dual_wan
+# telnet 已覆盖：device(uptime/sw/hw/mesh) / wan(IP/网关/DNS1-2/IPv6 状态/WAN 时长) /
+# summary(实时速率/协商速率/接入设备数) / fwver / ntp.local_time / wifi /
+# guest_wifi / wifi_compat / wifi_radio(信道/理论速率) / dmz / ddns / qos /
+# wifi_timer(开关) / system / dual_wan
 # 仍必须由 Web 提供（DB 无一致来源或 telnet 无法获取）：
 #   model / serial_number / mode / band_choice / roam / portfw / pctrl /
-#   topology / ports(协商速率之外的端口信息) / wifi_radio.max_rate
+#   topology / ports / wan1.dns3 / WAN MAC / IPv6 地址细节 / Wi-Fi 定时时段
 WEB_CONFIG_KEYS = (
     "device", "wifi_radio", "topology", "ntp", "band", "ports",
     "roam", "portfw", "pctrl",
@@ -138,12 +147,9 @@ WEB_CONFIG_KEYS = (
 # 这些字段 Web 能取到、Telnet 没有可靠来源；只按路径补齐，不整块覆盖。
 WEB_ONLY_FIELDS: dict[str, tuple[str, ...]] = {
     "wan": (
-        "wan1.mac_address", "wan1.dns1", "wan1.dns2", "wan1.dns3",
-        "wan1.wan_uptime_seconds",
-        "ipv6.connection_status", "ipv6.global_address", "ipv6.lla",
-        "ipv6.gateway",
+        "wan1.mac_address", "wan1.dns3", "wan1.wan_uptime_seconds",
+        "ipv6.global_address", "ipv6.lla", "ipv6.gateway",
     ),
-    "summary": ("access_dev_num",),
     "wifi_timer": ("start", "end"),
 }
 
@@ -232,13 +238,17 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         conn = (wan.get("ConnStatus") or "").strip()
         wan_status = {"3": "Connected", "4": "Connected"}.get(conn)
         wan_type = "PPPoE" if "PPP" in (wan.get("IF_ID") or "") else None
+        conn6 = (wan.get("ConnStatus6") or "").strip()
+        ipv6_status = {"0": "Unconfigured", "3": "Connected", "4": "Connected"}.get(conn6)
 
         config = snapshot.get('config') or {}
         wifi = snapshot.get('wifi') or {}
         info = snapshot.get('device_info') or {}
         radio = snapshot.get('radio') or {}
+        iwconfig = snapshot.get('iwconfig') or {}
+        lan_devices = to_lan_devices(snapshot, self.device_map, self._previous_telnet)
         payload = {
-            KEY_LAN_DEVICES: to_lan_devices(snapshot, self.device_map, self._previous_telnet),
+            KEY_LAN_DEVICES: lan_devices,
             "clients": to_clients(snapshot, self.device_map, self._previous_telnet),
             # 复用现有实体：只覆盖 telnet 能算准的字段，其余留给 300s 的 Web 刷新
             "device": {k: v for k, v in {
@@ -247,27 +257,37 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "hardware_version": info.get("hardware_version"),
             }.items() if v is not None},
             # 只放入"确实取到"的字段：None 不覆盖 Web 已有的好值
-            "wan": {"wan1": {k: v for k, v in {
-                "ip_address": wan.get("LocalIPAddr") or None,
-                "gateway": wan.get("RemoteIP") or None,
-                "rx_bytes": ppp.get("rx_bytes"),
-                "tx_bytes": ppp.get("tx_bytes"),
-                "wan_uptime_seconds": wan_up,
-                "connection_status": wan_status,
-                "connection_type": wan_type,
-            }.items() if v is not None}},
+            "wan": {
+                "wan1": {k: v for k, v in {
+                    "ip_address": wan.get("LocalIPAddr") or None,
+                    "gateway": wan.get("RemoteIP") or None,
+                    "dns1": wan.get("DNS1") or None,
+                    "dns2": wan.get("DNS2") or None,
+                    "rx_bytes": ppp.get("rx_bytes"),
+                    "tx_bytes": ppp.get("tx_bytes"),
+                    "wan_uptime_seconds": wan_up,
+                    "connection_status": wan_status,
+                    "connection_type": wan_type,
+                }.items() if v is not None},
+                "ipv6": {"connection_status": ipv6_status} if ipv6_status else {},
+            },
             "summary": {k: v for k, v in {
                 "wan_down_rate": f"{int(down)} Kbps" if has_prev else None,
                 "wan_up_rate": f"{int(up)} Kbps" if has_prev else None,
                 # 协商速率：InterfaceStatus 里 ETH_WAN 行的 UpCurrBitRate（kbps）
                 "wan_speed": _wan_speed(snapshot.get("if_status") or []),
+                "access_dev_num": len(lan_devices),
             }.items() if v is not None},
             "fwver": {"ver_date": _firmware_date(info.get("firmware_date"))},
             **config,
             **{k: v for k, v in wifi.items() if v},
             "wifi_radio": {
-                "2.4ghz": {"channel": (radio.get("wlan0") or {}).get("channel")},
-                "5ghz": {"channel": (radio.get("wlan4") or {}).get("channel")},
+                band: {k: v for k, v in {
+                    "channel": (radio.get(iface) or {}).get("channel"),
+                    # iwconfig 的 Bit Rate 与 Web MaxRate 实测一致（344 / 4323 Mbps）
+                    "max_rate_mbps": _wifi_max_rate((iwconfig.get(iface) or {}).get("bitrate")),
+                }.items() if v is not None}
+                for band, iface in (("2.4ghz", "wlan0"), ("5ghz", "wlan4"))
             },
             "telnet": {
                 "uptime": snapshot.get("uptime"),
