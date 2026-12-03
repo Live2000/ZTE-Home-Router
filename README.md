@@ -6,7 +6,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41BDF5.svg)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-1.0.31-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
+[![Version](https://img.shields.io/badge/version-1.0.32-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Live2000&repository=ZTE-Home-Router&category=integration)
@@ -43,7 +43,8 @@
 
 | 版本 | 改动 |
 | :-- | :-- |
-| **v1.0.31**（当前） | **设备映射写入移出事件循环**：避免 Web 慢周期写 `zte_router_hass.devices.json` 时阻塞事件循环。 |
+| **v1.0.32**（当前） | **设备离线判定防抖**：`AccessDev.Active` 重新生效；`ip neigh FAILED` 需连续两轮才判定离线，避免内核探测引起的在线-离线抖动。 |
+| **v1.0.31** | **设备映射写入移出事件循环**：避免 Web 慢周期写 `zte_router_hass.devices.json` 时阻塞事件循环。 |
 | **v1.0.30** | **告警事件从事件循环发出**：修复从 executor 线程调用 `hass.bus.async_fire` 导致的线程安全报错。 |
 | **v1.0.29** | **LAN 设备离线判定更及时**：Telnet 快周期读取 `ip neigh`，对应 IP `FAILED` 时直接置为离线；MU-MIMO 开关重新可用（Web 慢周期补齐）。 |
 | **v1.0.28** | **Web 设备元数据自动并入本地映射**：慢周期拿到 `lan_devices` 后自动 `merge_web`，新设备会写入 `zte_router_hass.devices.json`，后续 Telnet 周期就能用名字/类型/父设备，不再显示成 MAC。 |

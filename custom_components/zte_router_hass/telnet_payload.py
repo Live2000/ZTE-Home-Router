@@ -85,7 +85,7 @@ def to_lan_devices(snapshot: dict[str, Any], mapping: Any = None,
             'ip': ip,
             'hostname': (getattr(entry, 'name', '') or client.get('hostname')
                          or client.get('dev_name') or mac),
-            'active': True,
+            'active': bool(client.get('active', True)),
             'connection_type': conn_type,
             'interface': iface,
             'band': band,
