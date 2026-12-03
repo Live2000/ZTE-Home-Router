@@ -280,7 +280,10 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "wan_speed": _wan_speed(snapshot.get("if_status") or []),
                 "access_dev_num": sum(1 for d in lan_devices if d.get("active")),
             }.items() if v is not None},
-            "fwver": {"ver_date": _firmware_date(info.get("firmware_date"))},
+            # 快周期拿不到固件日期时必须输出空 dict，不能写 None 覆盖 Web 补上的值
+            "fwver": {k: v for k, v in {
+                "ver_date": _firmware_date(info.get("firmware_date")),
+            }.items() if v is not None},
             **config,
             **{k: v for k, v in wifi.items() if v},
             "wifi_radio": {

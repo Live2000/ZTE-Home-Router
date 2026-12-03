@@ -107,7 +107,7 @@ def to_lan_devices(snapshot: dict[str, Any], mapping: Any = None,
         seen_macs = {d['mac'] for d in devices}
         for entry in (getattr(mapping, 'devices', None) or {}).values():
             mac = (getattr(entry, 'mac', '') or '').lower()
-            if not mac or mac in seen_macs or not getattr(entry, 'seen', 0):
+            if not mac or mac in seen_macs:
                 continue
             seen_macs.add(mac)
             devices.append({
