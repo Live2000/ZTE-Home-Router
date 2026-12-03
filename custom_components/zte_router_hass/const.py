@@ -32,6 +32,19 @@ DEFAULT_FULL_INTERVAL = 30
 # kicking it back out. Same strategy as our headless collector's RECLAIM_GRACE.
 RECLAIM_GRACE = 360
 
+# Telnet 只读通道（可选）：Web 会话被占用时用它兜底设备列表与实时速率
+CONF_TELNET_ENABLED = "telnet_enabled"
+CONF_TELNET_PORT = "telnet_port"
+CONF_TELNET_USERNAME = "telnet_username"
+CONF_TELNET_PASSWORD = "telnet_password"
+CONF_DEVICES_FILE = "devices_file"
+
+DEFAULT_TELNET_ENABLED = False
+DEFAULT_TELNET_PORT = 23
+DEFAULT_TELNET_USERNAME = "root"
+DEFAULT_DEVICES_FILE = "zte_router_hass.devices.json"
+DEFAULT_AP_MAP = "AP1=2.4G,AP2=guest,AP3=compat,AP4=5G,AP5=5G,AP6=guest,AP7=compat,AP8=5G"
+
 UPDATE_INTERVAL = timedelta(seconds=DEFAULT_SCAN_INTERVAL)
 
 # coordinator data keys

@@ -11,13 +11,22 @@ from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 
 from .const import (
+    CONF_DEVICES_FILE,
     CONF_FULL_INTERVAL,
     CONF_NAME,
     CONF_SCAN_INTERVAL,
+    CONF_TELNET_ENABLED,
+    CONF_TELNET_PASSWORD,
+    CONF_TELNET_PORT,
+    CONF_TELNET_USERNAME,
+    DEFAULT_DEVICES_FILE,
     DEFAULT_FULL_INTERVAL,
     DEFAULT_HOST,
     DEFAULT_PASSWORD,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_TELNET_ENABLED,
+    DEFAULT_TELNET_PORT,
+    DEFAULT_TELNET_USERNAME,
     DEFAULT_USERNAME,
     DOMAIN,
     MAX_SCAN_INTERVAL,
@@ -98,11 +107,20 @@ class ZTEOptionsFlowHandler(config_entries.OptionsFlow):
 
     async def async_step_init(self, user_input=None) -> FlowResult:
         if user_input is not None:
+            if user_input.get(CONF_TELNET_ENABLED) and not user_input.get(CONF_TELNET_PASSWORD):
+                # 密码留空表示沿用已保存的值
+                saved = self.config_entry.options.get(CONF_TELNET_PASSWORD, "")
+                user_input[CONF_TELNET_PASSWORD] = saved
             return self.async_create_entry(title="", data=user_input)
         entry = self.config_entry
         current_interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
         current_full = entry.options.get(CONF_FULL_INTERVAL, DEFAULT_FULL_INTERVAL)
         current_name = entry.options.get(CONF_NAME, "")
+        current_devices = entry.options.get(CONF_DEVICES_FILE, DEFAULT_DEVICES_FILE)
+        telnet_enabled = entry.options.get(CONF_TELNET_ENABLED, DEFAULT_TELNET_ENABLED)
+        telnet_port = entry.options.get(CONF_TELNET_PORT, DEFAULT_TELNET_PORT)
+        telnet_user = entry.options.get(CONF_TELNET_USERNAME, DEFAULT_TELNET_USERNAME)
+        telnet_pass = entry.options.get(CONF_TELNET_PASSWORD, "")
         schema = vol.Schema(
             {
                 vol.Optional(CONF_NAME, default=current_name): str,
@@ -112,6 +130,14 @@ class ZTEOptionsFlowHandler(config_entries.OptionsFlow):
                 vol.Required(CONF_FULL_INTERVAL, default=current_full): vol.All(
                     vol.Coerce(int), vol.Range(min=10, max=MAX_SCAN_INTERVAL)
                 ),
+                # Telnet 只读兜底：Web 会话被占用时用设备列表与实时速率顶上
+                vol.Optional(CONF_TELNET_ENABLED, default=telnet_enabled): bool,
+                vol.Optional(CONF_TELNET_PORT, default=telnet_port): vol.All(
+                    vol.Coerce(int), vol.Range(min=1, max=65535)
+                ),
+                vol.Optional(CONF_TELNET_USERNAME, default=telnet_user): str,
+                vol.Optional(CONF_TELNET_PASSWORD, default=telnet_pass): str,
+                vol.Optional(CONF_DEVICES_FILE, default=current_devices): str,
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

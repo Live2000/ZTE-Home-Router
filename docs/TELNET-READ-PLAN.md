@@ -259,7 +259,7 @@ Coordinator（单一）
 |---|---|---|
 | M1 ✅ | 固化只读采集模块（`telnet_client.py`，从原型移植）+ 能力探测 | 在 3 种固件上能正确识别支持/不支持的项 |
 | M2 ✅ | 设备映射（`device_map.py` + `tools/sync_devices.py`）：全量生成 + 增量刷新 + IP/MAC 兜底 | 与 Web `lan` 列表逐台一致，新设备自动入表 |
-| M3 | 替换 fast poll：客户端、无线、计数、速率 | 与 Web 同刻对拍，15 个字段差异为 0 或可解释 |
+| M3 ✅（兜底形态） | Web 失败时用 Telnet 接管 `lan_devices` / `clients`；稳态仍走 Web | 同刻对拍：`ip`/`connection_type`/`band`/`parent` 零差异 |
 | M4 | 替换静态传感器（系统/WAN/Wi-Fi 配置类） | 59 个实体逐个核对 |
 | M5 | 新增实体（§4） | 数值与 `switchtst`/`hostapd` 原始输出一致 |
 | M6 | 降级路径 + 文档 + 测试 | 拔掉 telnet / 停 Web 各自可用 |

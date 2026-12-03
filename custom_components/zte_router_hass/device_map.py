@@ -31,6 +31,8 @@ class Device:
     name: str = ''
     brand: str = ''
     dev_type: str = ''
+    conn_type: str = ''            # WiFi / LAN（有线回程 agent 下的客户端 telnet 看不出来）
+    band: str = ''
     alias: str = ''
     parent: str = ''
     is_guest: bool = False
@@ -168,6 +170,8 @@ class DeviceMap:
                 stats['kept'] += 1
 
             entry.dev_type = entry.dev_type or (item.get('device_type') or '').strip()
+            entry.conn_type = entry.conn_type or (item.get('connection_type') or '').strip()
+            entry.band = entry.band or (item.get('band') or '').strip()
             entry.parent = entry.parent or (item.get('parent_device') or '').strip()
             entry.is_guest = entry.is_guest or bool(item.get('is_guest'))
             entry.alias = entry.alias or (item.get('alias') or '').strip()

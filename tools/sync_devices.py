@@ -37,7 +37,7 @@ def load_modules():
     pkg.__path__ = [_PKG_DIR]
     sys.modules[pkg_name] = pkg
     modules = {}
-    for name in ('const', 'zte_client', 'telnet_client', 'device_map'):
+    for name in ('const', 'zte_client', 'telnet_client', 'device_map', 'telnet_payload'):
         spec = importlib.util.spec_from_file_location(f'{pkg_name}.{name}',
                                                       os.path.join(_PKG_DIR, f'{name}.py'))
         module = importlib.util.module_from_spec(spec)

@@ -79,6 +79,28 @@
   `ParentDeviceMac` / `isGuestAcessDev`，父节点归属无需拓扑接口（见
   `docs/TELNET-READ-PLAN.md` 附录 C）。
 
+## v1.0.8（本地维护第六版，2026-12-03）
+
+**可选 Telnet 只读兜底（默认关闭）**
+
+- 新增 `telnet_client.py`：单连接串行执行只读命令，一次往返跑多条（设备端
+  `echo "M<idx>_$$"` 标记切分，避免被命令回显误命中）；解析 DB 表、hostapd、
+  `/proc` 等；`collect(full=False/True)` 输出统一快照。
+- 新增 `telnet_payload.py`：把快照转成与 `get_lan_devices()` /
+  `get_client_details()` 同形的数据，device_tracker 与传感器无需改动。
+- 新增 `device_map.py`：设备元数据映射（名称/类型/父节点/访客/固定 IP），
+  匹配顺序「固定 IP → MAC → IP → 主机名」；`observe()` 只报冲突不改写。
+- `coordinator`：Web 抛出 `ZTESessionYielded` / 认证 / 连接错误时，用 Telnet
+  快照兜底 `lan_devices` 与 `clients`；未开启 Telnet 时行为完全不变。
+- 选项新增：`telnet_enabled`、`telnet_port`、`telnet_username`、`telnet_password`、
+  `devices_file`。密码留空表示沿用已保存值。
+- `tools/sync_devices.py`：Web 元数据 + Telnet 校验，一次生成 `devices.json`
+  （含 25 台固定 IP 判定）。文件已在 `.gitignore` 中，不进公开仓库。
+- 测试：+12 项（telnet_client / device_map / telnet_payload），共 55 项全绿。
+
+**已知限制**：挂在线回程（ETH）agent 后面的客户端，Telnet 侧只会看到 `eth*`，
+Wi-Fi/RSSI 取不到；连接类型与频段用映射里缓存的值兜底，RSSI 保持 0。
+
 ## 维护规则
 
 - **永不向上游提交 Pull Request**（用户 2026-11-26 明确指示）。上游提交只作为参考，

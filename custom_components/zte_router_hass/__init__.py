@@ -8,8 +8,20 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, Platfor
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 
-from .const import DOMAIN
+from .const import (
+    CONF_DEVICES_FILE,
+    CONF_TELNET_ENABLED,
+    CONF_TELNET_PASSWORD,
+    CONF_TELNET_PORT,
+    CONF_TELNET_USERNAME,
+    DEFAULT_DEVICES_FILE,
+    DEFAULT_TELNET_PORT,
+    DEFAULT_TELNET_USERNAME,
+    DOMAIN,
+)
 from .coordinator import ZTEDataUpdateCoordinator
+from .device_map import DeviceMap
+from .telnet_client import TelnetSession
 from .zte_client import ZTEAuthError, ZTEConnectionError, ZTERouterClient
 
 _LOGGER = logging.getLogger(__name__)
@@ -29,7 +41,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except (ZTEAuthError, ZTEConnectionError) as err:
         raise ConfigEntryNotReady(err) from err
 
-    coordinator = ZTEDataUpdateCoordinator(hass, entry, client)
+    telnet = None
+    device_map = None
+    if entry.options.get(CONF_TELNET_ENABLED):
+        telnet = TelnetSession(
+            host=entry.data[CONF_HOST],
+            username=entry.options.get(CONF_TELNET_USERNAME, DEFAULT_TELNET_USERNAME),
+            password=entry.options.get(CONF_TELNET_PASSWORD, ""),
+            port=entry.options.get(CONF_TELNET_PORT, DEFAULT_TELNET_PORT),
+        )
+        devices_path = hass.config.path(
+            entry.options.get(CONF_DEVICES_FILE, DEFAULT_DEVICES_FILE)
+        )
+        device_map = await hass.async_add_executor_job(DeviceMap.load, devices_path)
+        _LOGGER.debug("Telnet fallback enabled, %d devices in map", len(device_map))
+
+    coordinator = ZTEDataUpdateCoordinator(hass, entry, client, telnet=telnet,
+                                           device_map=device_map)
     await coordinator.async_config_entry_first_refresh()
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
@@ -45,6 +73,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         coordinator = hass.data[DOMAIN].pop(entry.entry_id, None)
         if coordinator is not None:
             await hass.async_add_executor_job(coordinator.client.close)
+            if coordinator.telnet is not None:
+                await hass.async_add_executor_job(coordinator.telnet.close)
     return unload_ok
 
 
