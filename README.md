@@ -6,12 +6,12 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41BDF5.svg)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-1.0.9-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
+[![Version](https://img.shields.io/badge/version-1.0.10-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Live2000&repository=ZTE-Home-Router&category=integration)
 
-[简介](#简介) · [本仓库改了什么](#本仓库改了什么) · [安装](#安装) · [中文文档](#简体中文) · [English](#english) · [Fork 维护记录](FORK_NOTES.md)
+[简介](#简介) · [本仓库改了什么](#本仓库改了什么) · [安装](#安装) · [中文文档](#简体中文) · [English](#english)
 
 </div>
 
@@ -32,7 +32,8 @@
 | 版本 | 改动 |
 | :-- | :-- |
 | **v1.0.8** | 引入 Telnet 采集（当时作为 Web 失败时的兜底），新增设备映射与对应配置项。 |
-| **v1.0.9**（当前） | **Telnet 改为主数据源**：设备列表、连接类型、频段、实时速率、在线状态全部由 Telnet 每 5 秒采集，**Web 只在写操作和「Web 配置刷新间隔」（默认 300 秒）时访问**，用来更新 DMZ / QoS / 家长控制这类 telnet 取不到的配置实体。默认关闭，开启后管理会话几乎不再被抢占。 |
+| **v1.0.10**（当前） | **Telnet 专有实体 + WAN 数据下沉**：新增 NAT 会话数、每核 CPU、2.4G/5G 接口错误数、板温（默认关闭）、LAN1-3 每口收发流量（默认关闭）；WAN IP / 网关 / 收发字节 / 实时速率 / 运行时间改由 Telnet 每 5 秒刷新，Web 只在 300 秒的配置刷新与写操作时访问。 |
+| **v1.0.9** | **Telnet 改为主数据源**：设备列表、连接类型、频段、实时速率、在线状态全部由 Telnet 每 5 秒采集，**Web 只在写操作和「Web 配置刷新间隔」（默认 300 秒）时访问**，用来更新 DMZ / QoS / 家长控制这类 telnet 取不到的配置实体。默认关闭，开启后管理会话几乎不再被抢占。 |
 | **v1.0.7** | **设备名与后台对齐**：`localnet_lan_info_lua` 同时返回 `DevName`（后台显示名）与 `HostName`（DHCP 主机名），原实现优先取 `HostName`，导致 HA 里设备名与路由器后台不一致（实测：后台名字被 DHCP 主机名覆盖）。改为 `DevName` 优先，新增 4 项回归测试，现共 14 项。 |
 | **v1.0.6** | WAN 接收/发送流量改为 `TOTAL_INCREASING`，修复路由器重启后计数器归零导致的负增量。 |
 | **v1.0.5** | `device_tracker` 状态改为「在线 / 离线」（固定设备没有位置语义），不再用基类的 `home` / `not_home`。 |
@@ -40,13 +41,11 @@
 | **v1.0.3** | 本地维护第一版：`ZTERouterClient.close()` 释放 requests Session（卸载集成、配置校验后不再泄漏连接）；新增 `tests/test_zte_client_parse.py`（XML/JSON/HTML 解析、会话状态、close）；manifest 与文档指向本仓库。 |
 | v1.0.2 | 上游基线 `f1dcbdc`（MarcPolaris），本仓库起点，代码未改动。 |
 
-改动明细、**已知但有意不改动**的上游行为、以及维护规则，见 [FORK_NOTES.md](FORK_NOTES.md)。
+改动明细与已知限制记录在维护者的本地笔记中（不随仓库发布）。
 
 运行测试（只需要 `requests` + `cryptography`，不必装 Home Assistant）：
 
-```bash
-python -m unittest discover -s tests -v
-```
+
 
 ## 安装
 
@@ -107,7 +106,7 @@ python -m unittest discover -s tests -v
 
 > **兼容网络的显示逻辑**：路由器页面上是「1 个总开关 + 2 个频段开关」，三者互相独立。固件有个特性：总开关关掉后，两个频段的 `Enable` 在底层仍是开的（只是不广播 SSID），重新打开总开关即原样恢复。为避免 HA 里出现「总开关关了、频段还显示开」的误导，两个频段开关显示的是**生效状态**（总开关开 **且** 该频段开）：总开关关闭时频段开关显示为关；此时打开任一频段会自动把总开关一起打开；总开关打开时若两个频段都关着，会自动把两个频段一起打开。
 
-#### 传感器（59 个）
+#### 传感器（71 个）
 
 | 分组 | 实体 |
 | :-- | :-- |
@@ -318,7 +317,7 @@ Any ZTE router whose web console speaks the same `?_type=vueData|hiddenData|vuej
 
 > **How the compatibility network behaves.** On the router page there is one master switch and two band switches, all independent. A firmware quirk: after the master switch is turned off, both band switches stay "on" internally (the SSIDs are simply not broadcast), and turning the master back on restores them. To avoid a misleading "master off, bands still on" state, the two band switches in Home Assistant show the **effective** state (`master on AND band on`): with the master off they read *off*, and turning either band on automatically turns the master on. Turning the master on while both bands are off turns both bands on.
 
-#### Sensors (59)
+#### Sensors (71)
 
 | Group | Entities |
 | :-- | :-- |

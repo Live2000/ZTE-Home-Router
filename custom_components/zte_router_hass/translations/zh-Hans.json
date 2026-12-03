@@ -98,7 +98,19 @@
       "band_choice": "Wi-Fi 频段优选",
       "ntp_sync": "NTP 同步状态码",
       "router_local_time": "路由器本地时间",
-      "firmware_date": "固件发布日期"
+      "firmware_date": "固件发布日期",
+      "nat_sessions": "NAT 会话数",
+      "cpu_core_1": "CPU 核心 1 占用",
+      "cpu_core_2": "CPU 核心 2 占用",
+      "wifi_2g_errors": "2.4GHz 接口错误数",
+      "wifi_5g_errors": "5GHz 接口错误数",
+      "board_temperature": "板温",
+      "lan1_rx_bytes": "LAN1 接收流量",
+      "lan1_tx_bytes": "LAN1 发送流量",
+      "lan2_rx_bytes": "LAN2 接收流量",
+      "lan2_tx_bytes": "LAN2 发送流量",
+      "lan3_rx_bytes": "LAN3 接收流量",
+      "lan3_tx_bytes": "LAN3 发送流量"
     },
     "switch": {
       "dual_band_sync": "Wi-Fi 双频合一",

@@ -476,7 +476,7 @@ def collect(session: TelnetSession, full: bool = False,
         snapshot['radios'] = {iface: parse_hostapd_status(outputs.get(f'hostapd_cli -i {iface} status', ''))
                               for iface in ap_ifaces}
         snapshot['switch_ports'] = {
-            port: parse_switch_ports(outputs.get(f'switchtst -gpstatics {port}', ''))
+            str(port): parse_switch_ports(outputs.get(f'switchtst -gpstatics {port}', ''))
             for port in switch_ports
         }
     return snapshot

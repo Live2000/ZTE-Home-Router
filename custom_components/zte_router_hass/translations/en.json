@@ -98,7 +98,19 @@
       "band_choice": "Wi-Fi band preference",
       "ntp_sync": "NTP sync status code",
       "router_local_time": "Router local time",
-      "firmware_date": "Firmware release date"
+      "firmware_date": "Firmware release date",
+      "nat_sessions": "NAT sessions",
+      "cpu_core_1": "CPU core 1 usage",
+      "cpu_core_2": "CPU core 2 usage",
+      "wifi_2g_errors": "2.4GHz errors",
+      "wifi_5g_errors": "5GHz errors",
+      "board_temperature": "Board temperature",
+      "lan1_rx_bytes": "LAN1 received",
+      "lan1_tx_bytes": "LAN1 sent",
+      "lan2_rx_bytes": "LAN2 received",
+      "lan2_tx_bytes": "LAN2 sent",
+      "lan3_rx_bytes": "LAN3 received",
+      "lan3_tx_bytes": "LAN3 sent"
     },
     "switch": {
       "dual_band_sync": "WiFi dual band sync",

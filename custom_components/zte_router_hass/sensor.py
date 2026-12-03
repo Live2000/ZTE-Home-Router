@@ -13,7 +13,13 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory, UnitOfDataRate, UnitOfInformation
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfDataRate,
+    UnitOfInformation,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -25,6 +31,31 @@ from .entity import ZTEEntity, dig, uptime_to_datetime
 @dataclass(frozen=True, kw_only=True)
 class ZTESensorDescription(SensorEntityDescription):
     value_fn: Callable[[dict[str, Any]], Any] = lambda data: None
+
+
+def _cpu_core(data: dict[str, Any], index: int) -> float | None:
+    """每核 CPU 占用（telnet /proc/cpuusage 的顺序）。"""
+    cores = dig(data, "telnet", "cpu") or []
+    if isinstance(cores, list) and len(cores) > index:
+        try:
+            return round(float(cores[index]), 1)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _wifi_errors(data: dict[str, Any], iface: str) -> int | None:
+    """接口错误合计（rx_errs + tx_errs）。"""
+    rx = dig(data, "telnet", "counters", iface, "rx_errs")
+    tx = dig(data, "telnet", "counters", iface, "tx_errs")
+    if rx is None and tx is None:
+        return None
+    return int(rx or 0) + int(tx or 0)
+
+
+def _port_bytes(data: dict[str, Any], port: int, field: str) -> int | None:
+    value = dig(data, "telnet", "ports", str(port), field)
+    return int(value) if value is not None else None
 
 
 SENSORS: tuple[ZTESensorDescription, ...] = (
@@ -498,6 +529,128 @@ SENSORS: tuple[ZTESensorDescription, ...] = (
         )
         or "unknown",
     ),
+
+    # ---------------- Telnet 专有数据（Web 没有或不准） ----------------
+    ZTESensorDescription(
+        key="nat_sessions",
+        translation_key="nat_sessions",
+        name="NAT 会话数",
+        icon="mdi:transit-connection-variant",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: dig(d, "telnet", "conntrack"),
+    ),
+    ZTESensorDescription(
+        key="cpu_core_1",
+        translation_key="cpu_core_1",
+        name="CPU 核心 1 占用",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: _cpu_core(d, 0),
+    ),
+    ZTESensorDescription(
+        key="cpu_core_2",
+        translation_key="cpu_core_2",
+        name="CPU 核心 2 占用",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: _cpu_core(d, 1),
+    ),
+    ZTESensorDescription(
+        key="wifi_2g_errors",
+        translation_key="wifi_2g_errors",
+        name="2.4GHz 接口错误数",
+        icon="mdi:alert-circle-outline",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda d: _wifi_errors(d, "wlan0"),
+    ),
+    ZTESensorDescription(
+        key="wifi_5g_errors",
+        translation_key="wifi_5g_errors",
+        name="5GHz 接口错误数",
+        icon="mdi:alert-circle-outline",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda d: _wifi_errors(d, "wlan4"),
+    ),
+    ZTESensorDescription(
+        key="board_temperature",
+        translation_key="board_temperature",
+        name="板温",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda d: dig(d, "telnet", "temperature"),
+    ),
+    ZTESensorDescription(
+        key="lan1_rx_bytes",
+        translation_key="lan1_rx_bytes",
+        name="LAN1 接收流量",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda d, p=1, f="inbytes": _port_bytes(d, p, f),
+    ),
+    ZTESensorDescription(
+        key="lan1_tx_bytes",
+        translation_key="lan1_tx_bytes",
+        name="LAN1 发送流量",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda d, p=1, f="outbytes": _port_bytes(d, p, f),
+    ),
+    ZTESensorDescription(
+        key="lan2_rx_bytes",
+        translation_key="lan2_rx_bytes",
+        name="LAN2 接收流量",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda d, p=2, f="inbytes": _port_bytes(d, p, f),
+    ),
+    ZTESensorDescription(
+        key="lan2_tx_bytes",
+        translation_key="lan2_tx_bytes",
+        name="LAN2 发送流量",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda d, p=2, f="outbytes": _port_bytes(d, p, f),
+    ),
+    ZTESensorDescription(
+        key="lan3_rx_bytes",
+        translation_key="lan3_rx_bytes",
+        name="LAN3 接收流量",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda d, p=3, f="inbytes": _port_bytes(d, p, f),
+    ),
+    ZTESensorDescription(
+        key="lan3_tx_bytes",
+        translation_key="lan3_tx_bytes",
+        name="LAN3 发送流量",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda d, p=3, f="outbytes": _port_bytes(d, p, f),
+    ),
+
 )
 
 

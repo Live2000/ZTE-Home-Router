@@ -34,6 +34,25 @@ _LOGGER = logging.getLogger(__name__)
 
 # Telnet 主力模式下，Web 配置类数据（DMZ/QoS/家长控制等）的默认刷新间隔
 TELNET_WEB_INTERVAL = 300
+def _deep_merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
+    """两层深合并：telnet 只覆盖它有的字段，保留 Web 的其余字段。"""
+    result = dict(base or {})
+    for key, value in (patch or {}).items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            merged = dict(result[key])
+            merged.update(value)
+            result[key] = merged
+        else:
+            result[key] = value
+    return result
+
+
+def _kbps(prev: int | None, cur: int | None, seconds: float) -> float:
+    if not prev or not cur or not seconds or cur < prev:
+        return 0.0
+    return round((cur - prev) * 8 / 1000 / seconds, 1)
+
+
 # 这些 key 来自 Web 且 telnet 无法提供，慢周期刷新时只合并它们
 WEB_CONFIG_KEYS = (
     "device", "wifi", "guest_wifi", "wifi_compat", "system", "wifi_radio",
@@ -89,25 +108,49 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._cycle += 1
         return self._cycle % self._slow_every == 0
 
-    def _telnet_payload(self) -> dict[str, Any] | None:
+    def _telnet_payload(self, full: bool = False) -> dict[str, Any] | None:
         """采集一次 Telnet 快照并转成集成内部结构；失败返回 None。"""
         if self.telnet is None:
             return None
         try:
-            snapshot = telnet_collect(self.telnet)
+            snapshot = telnet_collect(self.telnet, full=full)
         except (TelnetError, OSError) as err:
             _LOGGER.debug("Telnet collection failed: %s", err)
             return None
+        previous = self._previous_telnet or {}
+        counters = snapshot.get("counters") or {}
+        ppp = counters.get("ppp0") or {}
+        prev_ppp = ((previous.get("counters") or {}).get("ppp0")) or {}
+        seconds = (snapshot.get("ts") or 0) - (previous.get("ts") or 0)
+        wan = snapshot.get("wan") or {}
+        down = _kbps(prev_ppp.get("rx_bytes"), ppp.get("rx_bytes"), seconds)
+        up = _kbps(prev_ppp.get("tx_bytes"), ppp.get("tx_bytes"), seconds)
+
         payload = {
             KEY_LAN_DEVICES: to_lan_devices(snapshot, self.device_map, self._previous_telnet),
             "clients": to_clients(snapshot, self.device_map, self._previous_telnet),
+            # 复用现有实体：只覆盖 telnet 能算准的字段，其余留给 300s 的 Web 刷新
+            "device": {"uptime_seconds": snapshot.get("uptime")},
+            "wan": {"wan1": {
+                "ip_address": wan.get("LocalIPAddr") or None,
+                "gateway": wan.get("RemoteIP") or None,
+                "rx_bytes": ppp.get("rx_bytes"),
+                "tx_bytes": ppp.get("tx_bytes"),
+                "wan_uptime_seconds": int(wan.get("OnLineTime") or 0) or None,
+            }},
+            "summary": {
+                "wan_down_rate": f"{int(down)} Kbps" if down else None,
+                "wan_up_rate": f"{int(up)} Kbps" if up else None,
+            },
             "telnet": {
                 "uptime": snapshot.get("uptime"),
                 "temperature": snapshot.get("temperature"),
                 "cpu": snapshot.get("cpu"),
                 "conntrack": snapshot.get("conntrack"),
-                "wan": snapshot.get("wan"),
-                "counters": snapshot.get("counters"),
+                "wan": wan,
+                "counters": counters,
+                "ports": snapshot.get("switch_ports") or {},
+                "radios": snapshot.get("radios") or {},
             },
         }
         self._previous_telnet = snapshot
@@ -116,25 +159,25 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _telnet_primary_update(self) -> dict[str, Any]:
         """Telnet 主力：每轮只走 telnet，Web 仅在慢周期刷一次配置类数据。"""
-        payload = await self.hass.async_add_executor_job(self._telnet_payload)
+        slow = self._is_slow_cycle()
+        payload = await self.hass.async_add_executor_job(self._telnet_payload, slow)
         if payload is None:
             # telnet 也挂了：退回 Web 轮询（保持实体可用）
             return await self._web_update()
 
-        data = dict(self.data or {})
-        data.update(payload)
+        data = _deep_merge(self.data or {}, payload)
 
-        if self._is_slow_cycle():
+        if slow:
             try:
-                slow = await self.hass.async_add_executor_job(self.client.poll_all)
+                web_slow = await self.hass.async_add_executor_job(self.client.poll_all)
             except (ZTESessionYielded, ZTEAuthError, ZTEConnectionError, ZTECommandError) as err:
                 # 配置类实体保持旧值，不影响 telnet 主数据
                 _LOGGER.debug("Web config refresh skipped: %s", err)
             else:
                 # 只取配置类 key：设备与客户端数据继续以 telnet 为准
                 for key in WEB_CONFIG_KEYS:
-                    if key in slow:
-                        data[key] = slow[key]
+                    if key in web_slow:
+                        data[key] = _deep_merge(data.get(key) or {}, web_slow[key])
         return data
 
     async def _web_update(self) -> dict[str, Any]:
