@@ -64,6 +64,21 @@
 - `TOTAL_INCREASING` 让 HA 识别归零是重置而非真实下降，`change` 统计自动忽略
 - 已有的历史负数柱子不会回改，随 7 天窗口滚出
 
+## v1.0.7（本地维护第五版，2026-12-03）
+
+**设备显示名与路由器后台对齐**
+
+- 现象：路由器后台"在线设备"显示 `旁路由`，HA 里却显示 `设备D`。
+- 根因：`localnet_lan_info_lua` 每台设备同时返回 `DevName`（后台显示名）和
+  `HostName`（设备自报的 DHCP 主机名，可能被历史缓存污染）；上游实现是
+  `HostName or DevName`，优先级反了。
+- 修复：新增 `_device_display_name()`，按 `DevName → HostName → DisplayedType`
+  取第一个非空值；`get_lan_devices()` 改用该函数。
+- 回归测试：+4 项（优先 DevName、回退 HostName、回退 DisplayedType、全部为空）。
+- 顺带确认：`localnet_lan_info_lua` 还逐台提供 `ParentDeviceName` /
+  `ParentDeviceMac` / `isGuestAcessDev`，父节点归属无需拓扑接口（见
+  `docs/TELNET-READ-PLAN.md` 附录 C）。
+
 ## 维护规则
 
 - **永不向上游提交 Pull Request**（用户 2026-11-26 明确指示）。上游提交只作为参考，

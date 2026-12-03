@@ -150,6 +150,21 @@ def _is_page_expired(err: Exception) -> bool:
     return ERROR_PAGE_EXPIRED in str(err)
 
 
+def _device_display_name(instance: dict[str, Any]) -> str:
+    """设备显示名，优先级与路由器后台一致。
+
+    ``DevName`` 是后台"在线设备"列表显示的名字（用户在 App/后台命名的或
+    厂商指纹结果），``HostName`` 是设备自报的 DHCP 主机名。两者可能打架：
+    实测某台 旁路由 的 ``HostName`` 被历史缓存写成 "设备D"，而后台
+    显示的是 ``DevName`` = "旁路由"。因此必须以 ``DevName`` 优先。
+    """
+    for key in ("DevName", "HostName", "DisplayedType"):
+        value = (instance.get(key) or "").strip()
+        if value:
+            return value
+    return "unknown"
+
+
 class ZTERouterClient:
     """Synchronous client for the ZTE router web API.
 
@@ -701,10 +716,7 @@ class ZTERouterClient:
                 {
                     "mac": mac.lower(),
                     "ip": instance.get("IPAddress", ""),
-                    "hostname": instance.get("HostName")
-                    or instance.get("DevName")
-                    or instance.get("DisplayedType")
-                    or "unknown",
+                    "hostname": _device_display_name(instance),
                     "active": instance.get("Active") == "1",
                     "connection_type": "WiFi" if connect_type == "1" else "LAN",
                     "interface": instance.get("Interface", ""),

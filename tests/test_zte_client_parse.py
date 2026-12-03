@@ -67,7 +67,7 @@ class TestParseXml(unittest.TestCase):
 class TestDecodeBody(unittest.TestCase):
     def setUp(self) -> None:
         self.client = zte_client.ZTERouterClient(
-            host="192.168.1.2", username="admin", password="pw"
+            host="192.168.2.1", username="admin", password="pw"
         )
 
     def tearDown(self) -> None:
@@ -103,7 +103,7 @@ class TestReclaimGrace(unittest.TestCase):
 
     def setUp(self) -> None:
         self.client = zte_client.ZTERouterClient(
-            host="192.168.1.2", username="admin", password="pw"
+            host="192.168.2.1", username="admin", password="pw"
         )
 
     def tearDown(self) -> None:
@@ -157,6 +157,39 @@ class TestReclaimGrace(unittest.TestCase):
             self.client._refresh_token()
         mock_login.assert_called_once()
         self.assertEqual(mock_get.call_count, 2)
+
+
+class TestDeviceDisplayName(unittest.TestCase):
+    """设备显示名必须与路由器后台一致：DevName 优先，HostName 兜底。
+
+    实测案例：旁路由 那台 DevName="旁路由"、HostName="设备D"（历史缓存），
+    后台显示 旁路由，集成不能取 HostName。
+    """
+
+    def test_prefers_dev_name_over_host_name(self) -> None:
+        self.assertEqual(
+            zte_client._device_display_name(
+                {"DevName": "旁路由", "HostName": "设备D"}
+            ),
+            "旁路由",
+        )
+
+    def test_falls_back_to_host_name(self) -> None:
+        self.assertEqual(
+            zte_client._device_display_name({"DevName": "", "HostName": "brand_model_xxxx"}),
+            "brand_model_xxxx",
+        )
+
+    def test_falls_back_to_displayed_type(self) -> None:
+        self.assertEqual(
+            zte_client._device_display_name(
+                {"DevName": "  ", "HostName": "", "DisplayedType": "router"}
+            ),
+            "router",
+        )
+
+    def test_unknown_when_nothing_present(self) -> None:
+        self.assertEqual(zte_client._device_display_name({}), "unknown")
 
 
 if __name__ == "__main__":

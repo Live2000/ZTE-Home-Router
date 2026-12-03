@@ -6,7 +6,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41BDF5.svg)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-1.0.4-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
+[![Version](https://img.shields.io/badge/version-1.0.7-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Live2000&repository=ZTE-Home-Router&category=integration)
@@ -31,7 +31,10 @@
 
 | 版本 | 改动 |
 | :-- | :-- |
-| **v1.0.4**（当前） | **自动避让**：登录成功后有 360 秒宽限期，期间发现管理会话被浏览器 / 手机 App 顶掉就主动让出、保留上一轮数据（实体不再刷 `unavailable`），宽限期结束自动重登接管；Wi-Fi 开关等显式写操作不受宽限期限制。新增 3 项回归测试，现共 10 项。 |
+| **v1.0.7**（当前） | **设备名与后台对齐**：`localnet_lan_info_lua` 同时返回 `DevName`（后台显示名）与 `HostName`（DHCP 主机名），原实现优先取 `HostName`，导致 HA 里设备名与路由器后台不一致（实测：后台 `旁路由` 被显示成 `设备D`）。改为 `DevName` 优先，新增 4 项回归测试，现共 14 项。 |
+| **v1.0.6** | WAN 接收/发送流量改为 `TOTAL_INCREASING`，修复路由器重启后计数器归零导致的负增量。 |
+| **v1.0.5** | `device_tracker` 状态改为「在线 / 离线」（固定设备没有位置语义），不再用基类的 `home` / `not_home`。 |
+| **v1.0.4** | **自动避让**：登录成功后有 360 秒宽限期，期间发现管理会话被浏览器 / 手机 App 顶掉就主动让出、保留上一轮数据（实体不再刷 `unavailable`），宽限期结束自动重登接管；Wi-Fi 开关等显式写操作不受宽限期限制。新增 3 项回归测试，现共 10 项。 |
 | **v1.0.3** | 本地维护第一版：`ZTERouterClient.close()` 释放 requests Session（卸载集成、配置校验后不再泄漏连接）；新增 `tests/test_zte_client_parse.py`（XML/JSON/HTML 解析、会话状态、close）；manifest 与文档指向本仓库。 |
 | v1.0.2 | 上游基线 `f1dcbdc`（MarcPolaris），本仓库起点，代码未改动。 |
 
