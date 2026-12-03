@@ -129,7 +129,7 @@ class TestParsers(unittest.TestCase):
     def test_parse_iwconfig(self) -> None:
         text = (
             'wlan0     IEEE 802.11be  ESSID:"Six6Six"\n'
-            '          Mode:Master  Channel:3  Access Point: AA:BB:CC:DD:EE:05\n'
+            '          Mode:Master  Channel:3  Access Point: aa:bb:cc:dd:ee:12\n'
             '          Bit Rate:344 Mb/s\n'
             'eth0      no wireless extensions.\n'
         )

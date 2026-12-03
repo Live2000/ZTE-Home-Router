@@ -4,6 +4,10 @@
 > 实测环境：巡天 BE5100 Pro+（ZXSLC SR7110），固件 V1.0.0.4B8.8000，BusyBox 1.17.2，Linux 5.4.196 aarch64
 > 对拍原型：`<主仓库>/tools/net_probe.py`（web / telnet / compare / extras）
 
+> **公开仓库脱敏约定**：本文档中的 MAC、内网 IP、设备名、主机名一律用 `<占位符>` 或
+> `aa:bb:cc:dd:ee:01` / `192.168.1.100` 这类示例值。**禁止写入真实环境数据**，
+> 包括设备清单、旁路由地址、agent 型号与序列号、固件下载链接等。
+
 ## 1. 目标与原则
 
 | 项 | 决策 |
@@ -40,7 +44,7 @@
 | ARP | `/proc/net/arp` | 完整 IP↔MAC（含未租约设备） |
 | NAT 会话 | `wc -l /proc/net/nf_conntrack` | 1091～1124 |
 | 版本 | `/proc/zte/verinfo/{softVersion,hardVersion,verdate}` | V1.0.0.4B8.8000 |
-| agent 发现 | `sendcmd 1 DB p P1905DeviceInfo` | MacAddr=aa:bb:cc:dd:ee:04（子节点），IP 由 ARP 反查 |
+| agent 发现 | `sendcmd 1 DB p P1905DeviceInfo` | MacAddr=<agent-mac>（子节点），IP 由 ARP 反查 |
 | 温度 | `/proc/tempsensor` | 67～68（慢变量，见 §8） |
 
 ### 2.2 实测拿不到 / 只能近似
@@ -196,7 +200,7 @@ Coordinator（单一）
   "updated": "2026-12-03T09:20:00+08:00",
   "devices": {
     "aa:bb:cc:dd:ee:01": {
-      "name": "设备A",
+      "name": "示例设备",
       "brand": "haier",
       "type": "fridge",
       "alias": "",
@@ -222,9 +226,9 @@ Coordinator（单一）
 
 ### 5.4.1 共享 MAC（旁路由/代理）与随机 MAC
 
-**旁路由场景（本网络存在）**：`aa:bb:cc:dd:ee:02` 是 旁路由 的 MAC（`192.168.1.101`），同时充当旁路网关和代理，部分设备的流量会经它转发。
+**旁路由场景**：网络中有一台旁路由（MAC `<旁路由MAC>`、IP `<旁路由IP>`），同时充当网关和代理，部分设备的流量会经它转发。
 
-先澄清字段语义（实测，见附录 C）：`localnet_lan_info_lua` 里同一台设备有两个名字 —— `DevName` 是后台显示名（`旁路由`、`设备C`），`HostName` 是设备自报的 DHCP 主机名（`brand_model_xxxx`），后者可能被历史缓存污染（这台 旁路由 的 `HostName` 是 `设备D`，另有一台真·离线设备D `12:d3:c5…`）。**后台 UI 显示 `DevName`，所以 UI 是对的**；旧实现 `get_lan_devices()` 取的是 `HostName or DevName`，导致 HA 里把这台显示成"设备D"——该缺陷已在 **v1.0.7** 修复（`_device_display_name()`，`DevName` 优先）。
+先澄清字段语义（实测，见附录 C）：`localnet_lan_info_lua` 里同一台设备有两个名字 —— `DevName` 是后台显示名（用户命名或指纹结果），`HostName` 是设备自报的 DHCP 主机名（如 `brand_model_xxxx`），后者可能被历史缓存污染（实测出现过同一 MAC 挂着别的设备名的情况）。**后台 UI 显示 `DevName`，所以 UI 是对的**；旧实现 `get_lan_devices()` 取的是 `HostName or DevName`，导致 HA 里显示的设备和后台不一致——该缺陷已在 **v1.0.7** 修复（`_device_display_name()`，`DevName` 优先）。
 
 处理策略：
 
@@ -246,7 +250,7 @@ Coordinator（单一）
 ## 6. 安全与配置
 
 - 新增配置项：`enable_telnet`（默认关）、`telnet_host`（默认同 host）、`telnet_port`（23）、`telnet_username`、`telnet_password`；口令存 HA config entry（HA 加密存储），不写入日志（日志只打长度）。
-- 强烈建议路由器侧限制来源：`iptables -I INPUT -p tcp --dport 23 ! -s 192.168.1.102 -j DROP`（只允许 HA 主机）。
+- 强烈建议路由器侧限制来源：`iptables -I INPUT -p tcp --dport 23 ! -s <HA 主机 IP> -j DROP`（只允许 HA 主机）。
 - 登录失败不做无限重试（避免触发锁定）：连续 3 次失败后进入 5 分钟冷却。
 
 ## 7. 实施步骤
@@ -267,7 +271,7 @@ Coordinator（单一）
 3. **父节点（有线回程）**：L2 无法区分，只能靠映射或逐 agent telnet（agent 的 23 端口实测开放，`P1905DeviceInfo` 可发现 agent MAC）。逐 agent 方案作为可选增强。
 4. **写完的即时性**：开关仍走 Web，写后需要一次 telnet 回读确认（现有 `-1452` 逻辑保留）。
 5. **telnet 单连接**：所有命令串行化；并发请求排队，超时 10s。
-6. **MAC 不能当唯一身份**：旁路由/代理会让多台设备共用 `aa:bb:cc:dd:ee:02`，手机私有地址会换 MAC。另外 `HostName` 字段存在历史缓存（旁路由 那台被写成"设备D"），命名一律以 `DevName`/手工映射为准。
+6. **MAC 不能当唯一身份**：旁路由/代理会让多台设备共用同一个 MAC，手机私有地址会换 MAC。另外 `HostName` 字段存在历史缓存（可能串成别的设备名），命名一律以 `DevName`/手工映射为准。
 
 ## 9. 与现状的差异（一句话）
 
@@ -281,16 +285,16 @@ Coordinator（单一）
 `tools/net_probe.py web` 与 `telnet` 各取一次快照（间隔 4s），按 MAC 对拍：
 
 - Web `lan` 列表 31 台（其中 6 台 `IP=0.0.0.0`、`active=false` 的离线缓存），Telnet `AccessDev` 27 行，**共同 26 台**；
-- 仅 Telnet 有 1 台：`AA:BB:CC:DD:EE:12`，是 PPPoE 对端 MAC（WAN 侧产物，需过滤）；
+- 仅 Telnet 有 1 台：`<PPPoE 对端 MAC>`，是 WAN 侧产物，需过滤；
 - 字段结论：`ip` / `interface` / `connection_type` / `band` / `rssi` / `online_time` 完全一致；`active` 仅类型差异；`hostname` / `device_type` / `up_speed` / `down_speed` 语义不同（显示名 vs DHCP 名、分类 vs VendorClassID、吞吐 vs PHY 速率）。
 
-同刻数值示例（设备A `aa:bb:cc:dd:ee:01`）：Web `rssi=-39`，Telnet `WLANAD.RSSI=-39`；Web `connection_type=WiFi/band=2.4G`，Telnet `interface=wlan0` 推出同值。
+同刻数值示例（某 2.4G 设备）：Web `rssi=-39`，Telnet `WLANAD.RSSI=-39`；Web `connection_type=WiFi/band=2.4G`，Telnet `interface=wlan0` 推出同值。
 
 ## 附录 B：拓扑实测
 
-- Controller：`aa:bb:cc:dd:ee:05`（本机）。
-- Agent：`aa:bb:cc:dd:ee:04`（子节点 / ZXHN E2631，`192.168.1.103`），**access_type=ETH**，带 11 台设备；`P1905DeviceInfo` 恰好一行，可用它发现 agent。
-- `brctl showmacs br0` 端口分布：eth2=15（agent 的 11 台 + 直连 4 台混在一起）、wlan0=8、wlan4=3、eth1=1；`wlan3/wlan7` 回传口只有本机 BSSID，无客户端。
+- Controller：`<controller-mac>`（本机）。
+- Agent：`<agent-mac>`（子节点机型，`<agent-ip>`），**access_type=ETH**，带若干设备；`P1905DeviceInfo` 恰好一行，可用它发现 agent。
+- `brctl showmacs br0` 端口分布：eth2 上 agent 的客户端与直连客户端混在一起，wlan0/wlan4 各若干；`wlan3/wlan7` 回传口只有本机 BSSID，无客户端。
 - `MultiAPTopo` / `MultiAPCacheMac` / `MultiAPStaCfg` 均为 0 行 —— 归属数据只在 multiapd 内存。
 
 ## 附录 C：`DevName` vs `HostName`（2026-12-03 实测）
@@ -299,12 +303,12 @@ Coordinator（单一）
 
 | IP | DevName（后台显示名） | HostName（DHCP 主机名） | ParentDeviceName |
 |---|---|---|---|
-| 192.168.1.101 | **旁路由** | 设备D ← 历史缓存，错 | 巡天BE5100 Pro+ |
-| 192.168.1.110 | 设备C | brand_model_xxxx | 子节点 |
-| 192.168.1.111 | 设备B | brand_model_yyyy | 巡天BE5100 Pro+ |
-| 192.168.1.112 | 音箱 | brand_model_zzzz | 子节点 |
+| 192.168.1.100 | **旁路由** | 旧缓存里的错误名字 | 主节点 |
+| 192.168.1.101 | 空调A | `brand_model_xxxx` | 子节点 |
+| 192.168.1.102 | 设备B | `brand_model_yyyy` | 主节点 |
+| 192.168.1.103 | 音箱 | `brand_model_zzzz` | 子节点 |
 
 结论：
-1. 后台 UI 用 `DevName`，所以 UI 显示正确；集成旧版用 `HostName or DevName`，导致 HA 里名字与后台不一致（如 旁路由 → "设备D"）。**已在 v1.0.7 修复**。
+1. 后台 UI 用 `DevName`，所以 UI 显示正确；集成旧版用 `HostName or DevName`，导致 HA 里名字与后台不一致。**已在 v1.0.7 修复**。
 2. `parent_device` 不需要拓扑接口，`ParentDeviceName` 逐台就有（有线回程的 agent 客户端也能正确归属，这点比 L2 推断可靠）。
 3. `is_guest` 直接取 `isGuestAcessDev`。

@@ -42,7 +42,7 @@ class TestLookup(unittest.TestCase):
     def test_mac_match_when_ip_changed(self) -> None:
         entry = Device(key='aa:bb:cc:dd:ee:01', mac='aa:bb:cc:dd:ee:01', ip='192.168.1.100')
         mapping = _map_with(entry)
-        self.assertIs(mapping.lookup(mac='AA:BB:CC:DD:EE:01', ip='192.168.1.99'), entry)
+        self.assertIs(mapping.lookup(mac='AA:BB:CC:DD:EE:01', ip='192.168.1.102'), entry)
 
     def test_hostname_fallback(self) -> None:
         entry = Device(key='aa:bb:cc:dd:ee:01', mac='aa:bb:cc:dd:ee:01', name='设备C')
@@ -70,7 +70,7 @@ class TestMergeWeb(unittest.TestCase):
 
     def test_dhcp_device_is_not_fixed(self) -> None:
         mapping = DeviceMap()
-        mapping.merge_web([{'mac': 'aa:bb:cc:dd:ee:01', 'ip': '192.168.1.50',
+        mapping.merge_web([{'mac': 'aa:bb:cc:dd:ee:01', 'ip': '192.168.1.103',
                             'hostname': 'phone'}], dhcp_macs=['aa:bb:cc:dd:ee:01'])
         self.assertIn('AA:BB:CC:DD:EE:01', mapping.devices)
         self.assertFalse(mapping.devices['AA:BB:CC:DD:EE:01'].fixed_ip)
@@ -109,12 +109,12 @@ class TestObserve(unittest.TestCase):
 
     def test_unknown_device_reported(self) -> None:
         mapping = DeviceMap()
-        events = mapping.observe({'AA:BB:CC:DD:EE:99': {'ip': '192.168.1.77'}})
+        events = mapping.observe({'AA:BB:CC:DD:EE:99': {'ip': '192.168.1.104'}})
         self.assertTrue(any(e['type'] == 'unknown_device' for e in events))
 
     def test_one_mac_many_ips_reported(self) -> None:
         mapping = _map_with(Device(key='AA:BB:CC:DD:EE:01', mac='AA:BB:CC:DD:EE:01'))
-        events = mapping.observe({'AA:BB:CC:DD:EE:01': {'ip': '192.168.1.70'}})
+        events = mapping.observe({'AA:BB:CC:DD:EE:01': {'ip': '192.168.1.106'}})
         # 同一轮里一个 MAC 只有一个 IP，不报 shared_mac
         self.assertFalse(any(e['type'] == 'shared_mac' for e in events))
 
