@@ -33,7 +33,10 @@
           "telnet_port": "Telnet 端口",
           "telnet_username": "Telnet 用户名",
           "telnet_password": "Telnet 密码（留空沿用已保存）",
-          "devices_file": "设备映射文件名（HA 配置目录下）"
+          "devices_file": "设备映射文件名（HA 配置目录下）",
+          "host": "路由器 IP 地址",
+          "username": "Web 管理用户名",
+          "password": "Web 管理密码（留空沿用）"
         }
       }
     }

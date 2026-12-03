@@ -108,6 +108,18 @@ class ZTEOptionsFlowHandler(config_entries.OptionsFlow):
 
     async def async_step_init(self, user_input=None) -> FlowResult:
         if user_input is not None:
+            host = (user_input.pop(CONF_HOST, "") or "").strip()
+            username = (user_input.pop(CONF_USERNAME, "") or "").strip()
+            password = user_input.pop(CONF_PASSWORD, "") or ""
+            new_data = dict(self.config_entry.data)
+            if host:
+                new_data[CONF_HOST] = host
+            if username:
+                new_data[CONF_USERNAME] = username
+            if password:
+                new_data[CONF_PASSWORD] = password
+            if new_data != self.config_entry.data:
+                self.hass.config_entries.async_update_entry(self.config_entry, data=new_data)
             if user_input.get(CONF_TELNET_ENABLED) and not user_input.get(CONF_TELNET_PASSWORD):
                 # 密码留空表示沿用已保存的值
                 saved = self.config_entry.options.get(CONF_TELNET_PASSWORD, "")
@@ -133,6 +145,11 @@ class ZTEOptionsFlowHandler(config_entries.OptionsFlow):
         telnet_pass = entry.options.get(CONF_TELNET_PASSWORD, "")
         schema = vol.Schema(
             {
+                # 连接信息：原来只能在"添加集成"向导里设置，这里允许直接修改
+                vol.Required(CONF_HOST, default=entry.data.get(CONF_HOST, DEFAULT_HOST)): str,
+                vol.Required(CONF_USERNAME,
+                             default=entry.data.get(CONF_USERNAME, DEFAULT_USERNAME)): str,
+                vol.Optional(CONF_PASSWORD, default=""): str,
                 vol.Optional(CONF_NAME, default=current_name): str,
                 vol.Required(CONF_SCAN_INTERVAL, default=current_interval): vol.All(
                     vol.Coerce(int), vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL)

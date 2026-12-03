@@ -33,7 +33,10 @@
           "telnet_port": "Telnet port",
           "telnet_username": "Telnet username",
           "telnet_password": "Telnet password (leave blank to keep)",
-          "devices_file": "Device map file (in HA config dir)"
+          "devices_file": "Device map file (in HA config dir)",
+          "host": "Router IP address",
+          "username": "Web admin username",
+          "password": "Web admin password (blank = keep)"
         }
       }
     }

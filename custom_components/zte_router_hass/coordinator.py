@@ -59,10 +59,16 @@ def _firmware_date(raw: str | None) -> str | None:
     return None
 
 
-def _deep_merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
-    """两层深合并：telnet 只覆盖它有的字段，保留 Web 的其余字段。"""
-    result = dict(base or {})
-    for key, value in (patch or {}).items():
+def _deep_merge(base: Any, patch: Any) -> Any:
+    """两层深合并：telnet 只覆盖它有的字段，保留 Web 的其余字段。
+
+    注意 ``portfw`` / ``pctrl`` 这类值是**整数**，不能假定两边都是 dict，
+    否则会抛 ``'int' object has no attribute 'items'``（v1.0.16 的实际 bug）。
+    """
+    if not isinstance(base, dict) or not isinstance(patch, dict):
+        return patch
+    result = dict(base)
+    for key, value in patch.items():
         if isinstance(value, dict) and isinstance(result.get(key), dict):
             merged = dict(result[key])
             merged.update(value)
@@ -244,7 +250,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # telnet 也挂了：退回 Web 轮询（保持实体可用）
             return await self._web_update()
 
-        data = _deep_merge(self.data or {}, payload)
+        data = _deep_merge(self.data, payload)
 
         if self.web_on_demand:
             slow = self._force_web
@@ -259,7 +265,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # 只取配置类 key：设备与客户端数据继续以 telnet 为准
                 for key in WEB_CONFIG_KEYS:
                     if key in web_slow:
-                        data[key] = _deep_merge(data.get(key) or {}, web_slow[key])
+                        data[key] = _deep_merge(data.get(key), web_slow[key])
         return data
 
     async def _web_update(self) -> dict[str, Any]:
