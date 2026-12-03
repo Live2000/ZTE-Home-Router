@@ -21,6 +21,7 @@ from .const import (
     CONF_TELNET_USERNAME,
     DEFAULT_DEVICES_FILE,
     DEFAULT_FULL_INTERVAL,
+    DEFAULT_TELNET_WEB_INTERVAL,
     DEFAULT_HOST,
     DEFAULT_PASSWORD,
     DEFAULT_SCAN_INTERVAL,
@@ -114,10 +115,19 @@ class ZTEOptionsFlowHandler(config_entries.OptionsFlow):
             return self.async_create_entry(title="", data=user_input)
         entry = self.config_entry
         current_interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
-        current_full = entry.options.get(CONF_FULL_INTERVAL, DEFAULT_FULL_INTERVAL)
+        telnet_enabled = entry.options.get(CONF_TELNET_ENABLED, DEFAULT_TELNET_ENABLED)
+        # 表单默认值必须与运行期一致：开启 Telnet 时默认 3600，否则 30
+        default_full = (DEFAULT_TELNET_WEB_INTERVAL if telnet_enabled
+                        else DEFAULT_FULL_INTERVAL)
+        current_full = entry.options.get(CONF_FULL_INTERVAL)
+        if current_full is None:
+            current_full = default_full
+        elif telnet_enabled and current_full == DEFAULT_FULL_INTERVAL:
+            # 旧版表单在 Telnet 模式下也把 30 预填并写进选项，视为"未设置"，
+            # 打开配置页即纠正为 3600（用户仍可手动改回 30）
+            current_full = default_full
         current_name = entry.options.get(CONF_NAME, "")
         current_devices = entry.options.get(CONF_DEVICES_FILE, DEFAULT_DEVICES_FILE)
-        telnet_enabled = entry.options.get(CONF_TELNET_ENABLED, DEFAULT_TELNET_ENABLED)
         telnet_port = entry.options.get(CONF_TELNET_PORT, DEFAULT_TELNET_PORT)
         telnet_user = entry.options.get(CONF_TELNET_USERNAME, DEFAULT_TELNET_USERNAME)
         telnet_pass = entry.options.get(CONF_TELNET_PASSWORD, "")
