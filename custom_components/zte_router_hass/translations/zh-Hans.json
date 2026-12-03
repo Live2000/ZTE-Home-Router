@@ -28,7 +28,7 @@
         "data": {
           "scan_interval": "状态轮询间隔（秒）",
           "name": "设备名称",
-          "full_interval": "Web 配置刷新间隔（秒）",
+          "full_interval": "Web 配置刷新间隔（秒，0=仅启动/手动同步）",
           "telnet_enabled": "Telnet 作为主数据源（只读）",
           "telnet_port": "Telnet 端口",
           "telnet_username": "Telnet 用户名",
@@ -128,7 +128,8 @@
       "wifi5_compat_5g": "Wi-Fi 5 兼容网络 5GHz"
     },
     "button": {
-      "reboot": "重启路由器"
+      "reboot": "重启路由器",
+      "refresh_web": "同步 Web 数据"
     }
   }
 }

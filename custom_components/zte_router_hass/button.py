@@ -29,6 +29,13 @@ BUTTONS: tuple[ZTEButtonDescription, ...] = (
         icon="mdi:restart",
         method="reboot",
     ),
+    ZTEButtonDescription(
+        key="refresh_web",
+        translation_key="refresh_web",
+        name="同步 Web 数据",
+        icon="mdi:sync",
+        method="refresh_web",
+    ),
 )
 
 
@@ -61,6 +68,10 @@ class ZTEButton(ZTEEntity, ButtonEntity):
         return self.entity_description.key
 
     async def async_press(self, **kwargs: Any) -> None:
+        if self.entity_description.key == "refresh_web":
+            # Telnet 主力模式：按需拉一次 Web 配置数据
+            self.coordinator.force_web_refresh()
+            return
         client = self.coordinator.client
         try:
             await self.hass.async_add_executor_job(client.reboot)

@@ -28,7 +28,7 @@
         "data": {
           "scan_interval": "State polling interval (seconds)",
           "name": "Device name",
-          "full_interval": "Web config refresh interval (s)",
+          "full_interval": "Web config refresh interval (s, 0 = startup/manual only)",
           "telnet_enabled": "Use Telnet as primary data source (read-only)",
           "telnet_port": "Telnet port",
           "telnet_username": "Telnet username",
@@ -128,7 +128,8 @@
       "wifi5_compat_5g": "Wi-Fi 5 compatibility network 5GHz"
     },
     "button": {
-      "reboot": "Reboot"
+      "reboot": "Reboot",
+      "refresh_web": "Sync web data"
     }
   }
 }

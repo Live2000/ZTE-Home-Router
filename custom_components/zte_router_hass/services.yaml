@@ -1,0 +1,3 @@
+refresh_web:
+  name: 同步 Web 数据
+  description: 立即访问一次路由器 Web 接口，刷新 Telnet 取不到的配置类数据（DMZ/QoS/漫游阈值/拓扑等）。

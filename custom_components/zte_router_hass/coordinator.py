@@ -12,6 +12,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .const import (
     CONF_FULL_INTERVAL,
+    DEFAULT_TELNET_WEB_INTERVAL,
     CONF_NAME,
     CONF_SCAN_INTERVAL,
     DEFAULT_FULL_INTERVAL,
@@ -33,8 +34,8 @@ from .zte_client import (
 
 _LOGGER = logging.getLogger(__name__)
 
-# Telnet 主力模式下，Web 配置类数据（DMZ/QoS/家长控制等）的默认刷新间隔
-TELNET_WEB_INTERVAL = 300
+# Telnet 主力模式下，Web 配置类数据的默认刷新间隔（0 = 仅启动/手动同步）
+TELNET_WEB_INTERVAL = DEFAULT_TELNET_WEB_INTERVAL
 def _wan_speed(rows: list[dict[str, Any]]) -> float | None:
     """从 InterfaceStatus 取 WAN 口协商速率（Mbps）。"""
     speeds = []
@@ -121,8 +122,11 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Telnet 主力模式：Web 只在慢周期访问一次（配置类实体），默认 300s；
         # Web 主力模式：保持原来的 30s。
         default_full = TELNET_WEB_INTERVAL if telnet is not None else DEFAULT_FULL_INTERVAL
-        full_interval = entry.options.get(CONF_FULL_INTERVAL, default_full)
-        self._slow_every = max(1, round(full_interval / max(1, scan_interval)))
+        self.web_interval = entry.options.get(CONF_FULL_INTERVAL, default_full)
+        # 0 或负数 = 只在启动与手动同步时访问 Web
+        self.web_on_demand = telnet is not None and self.web_interval <= 0
+        self._slow_every = max(1, round(max(self.web_interval, 1) / max(1, scan_interval)))
+        self._force_web = True   # 首次启动总是拉一次 Web
 
     @property
     def device_name(self) -> str:
@@ -132,6 +136,11 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return custom
         model = self.device_info_state.get("model") or "ZTE Router"
         return f"{model} ({self.entry.data[CONF_HOST]})"
+
+    def force_web_refresh(self) -> None:
+        """下一次刷新时强制访问一次 Web（用于手动同步）。"""
+        self._force_web = True
+        self.hass.async_create_task(self.async_request_refresh())
 
     def _is_slow_cycle(self) -> bool:
         """True when the device/LAN/topology endpoints should be refreshed."""
@@ -237,6 +246,9 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         data = _deep_merge(self.data or {}, payload)
 
+        if self.web_on_demand:
+            slow = self._force_web
+            self._force_web = False
         if slow:
             try:
                 web_slow = await self.hass.async_add_executor_job(self.client.poll_all)

@@ -6,7 +6,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41BDF5.svg)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-1.0.13-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
+[![Version](https://img.shields.io/badge/version-1.0.14-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Live2000&repository=ZTE-Home-Router&category=integration)
@@ -32,7 +32,8 @@
 | 版本 | 改动 |
 | :-- | :-- |
 | **v1.0.8** | 引入 Telnet 采集（当时作为 Web 失败时的兜底），新增设备映射与对应配置项。 |
-| **v1.0.13**（当前） | **WAN 协商速率改由 Telnet 读取**（`InterfaceStatus` 的 `ETH_WAN.UpCurrBitRate`，实测 2500 Mbps）；原先 Web 的 `ports` 接口在本机型返回空，这个实体一直是 `unknown`。 |
+| **v1.0.14**（当前） | **Web 访问改为按需**：Telnet 模式下「Web 配置刷新间隔」默认改为 **3600 秒**，可设为 **0**（只在启动与手动同步时访问 Web）。新增服务 `zte_router_hass.refresh_web` 与同名按钮，随时手动拉一次 Web 数据。 |
+| **v1.0.13** | **WAN 协商速率改由 Telnet 读取**（`InterfaceStatus` 的 `ETH_WAN.UpCurrBitRate`，实测 2500 Mbps）；原先 Web 的 `ports` 接口在本机型返回空，这个实体一直是 `unknown`。 |
 | **v1.0.12** | **Wi-Fi 配置与版本信息改由 Telnet 读取**：主网/访客/兼容网的 SSID、开关、隐藏状态，2.4G/5G 信道，软硬件版本与固件日期，全部从设备本地取（`sendcmd 1 DB pf` 导出的表未做掩码）。同时修正 AP↔频段映射（AP4 是 Mesh 2.4G，AP5 才是 5G 主网）。 |
 | **v1.0.11** | **配置类数据也下沉 Telnet**：DMZ、DDNS、QoS、LED 定时、自动重启、Wi-Fi 定时、双 WAN、Mesh 开关改由 Telnet 每 300 秒读取（与 Web 逐项对拍过）；新增**阈值告警**（NAT 会话数、2.4G/5G 错误增速、板温），发出事件 `zte_router_hass_alert` 与持久通知；Telnet 专有实体在固件缺能力时显示 `unavailable` 而不是 0。 |
 | **v1.0.10** | **Telnet 专有实体 + WAN 数据下沉**：新增 NAT 会话数、每核 CPU、2.4G/5G 接口错误数、板温（默认关闭）、LAN1-3 每口收发流量（默认关闭）；WAN IP / 网关 / 收发字节 / 实时速率 / 运行时间改由 Telnet 每 5 秒刷新，Web 只在 300 秒的配置刷新与写操作时访问。 |

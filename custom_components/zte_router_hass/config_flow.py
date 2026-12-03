@@ -128,7 +128,7 @@ class ZTEOptionsFlowHandler(config_entries.OptionsFlow):
                     vol.Coerce(int), vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL)
                 ),
                 vol.Required(CONF_FULL_INTERVAL, default=current_full): vol.All(
-                    vol.Coerce(int), vol.Range(min=10, max=MAX_SCAN_INTERVAL)
+                    vol.Coerce(int), vol.Range(min=0, max=86400)
                 ),
                 # Telnet 只读兜底：Web 会话被占用时用设备列表与实时速率顶上
                 vol.Optional(CONF_TELNET_ENABLED, default=telnet_enabled): bool,

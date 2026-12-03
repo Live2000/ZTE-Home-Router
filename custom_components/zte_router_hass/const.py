@@ -40,6 +40,9 @@ CONF_TELNET_PASSWORD = "telnet_password"
 CONF_DEVICES_FILE = "devices_file"
 
 DEFAULT_TELNET_ENABLED = False
+# Telnet 模式下 Web 配置刷新的默认间隔（秒）；0 表示只在启动与手动同步时访问
+DEFAULT_TELNET_WEB_INTERVAL = 3600
+SERVICE_REFRESH_WEB = "refresh_web"
 DEFAULT_TELNET_PORT = 23
 DEFAULT_TELNET_USERNAME = "root"
 DEFAULT_DEVICES_FILE = "zte_router_hass.devices.json"
