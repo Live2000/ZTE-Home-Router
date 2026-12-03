@@ -1,0 +1,482 @@
+"""ZTE 路由器的 Telnet 只读采集客户端。
+
+设计约束：
+- 只依赖标准库（socket/re/time），不 import homeassistant，便于离线单测；
+- 只读：所有命令都在白名单里，不做任何 ``sendcmd 1 DB set`` 之类的写操作；
+- 单连接串行：一次轮询把所有命令拼成一行执行，用 echo 标记分段，
+  避免多次往返（实测 8 条命令 <1s）。
+
+解析函数都是纯函数，可脱离设备单测。
+"""
+from __future__ import annotations
+
+import re
+import socket
+import time
+from typing import Any, Iterable
+
+IAC = 0xFF
+SB = 0xFA
+SE = 0xF0
+
+DEFAULT_PORT = 23
+DEFAULT_TIMEOUT = 10.0
+READ_IDLE = 0.35
+
+
+class TelnetError(Exception):
+    """Telnet 连接/命令执行失败。"""
+
+
+class TelnetAuthError(TelnetError):
+    """登录被拒绝（口令错误或账号锁定）。"""
+
+
+# ----------------------------------------------------------------- 纯函数 ----
+def strip_iac(data: bytes) -> bytes:
+    """剔除 Telnet 协商序列（IAC ...），只保留业务输出。"""
+    out = bytearray()
+    i = 0
+    n = len(data)
+    while i < n:
+        byte = data[i]
+        if byte != IAC:
+            out.append(byte)
+            i += 1
+            continue
+        if i + 1 >= n:
+            break
+        cmd = data[i + 1]
+        if cmd in (0xFB, 0xFC, 0xFD, 0xFE):      # WILL/WONT/DO/DONT + option
+            i += 3
+        elif cmd == 0xF1:                        # NOP
+            i += 2
+        elif cmd == SB:                          # 子协商，读到 IAC SE
+            i += 2
+            while i < n:
+                if data[i] == IAC and i + 1 < n and data[i + 1] == SE:
+                    i += 2
+                    break
+                i += 1
+        else:
+            i += 2
+    return bytes(out)
+
+
+def clean(raw: bytes) -> str:
+    """去掉 ANSI/回显噪声，统一换行。"""
+    text = strip_iac(raw).decode('utf-8', 'replace')
+    text = re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', text)
+    text = re.sub(r'\x1b\][^\x07]*\x07', '', text)
+    return text.replace('\r\r\n', '\n').replace('\r\n', '\n').replace('\r', '\n')
+
+
+def parse_db_table(text: str) -> list[dict[str, str]]:
+    """解析 ``sendcmd 1 DB p <table>`` 的 XML 表。"""
+    rows: list[dict[str, str]] = []
+    for block in re.findall(r'<Row No="\d+">(.*?)</Row>', text, re.S):
+        rows.append(dict(re.findall(r'<DM name="([^"]+)" val="([^"]*)"', block)))
+    return rows
+
+
+def parse_hostapd(text: str) -> list[dict[str, str]]:
+    """解析 ``hostapd_cli -i <iface> all_sta``。"""
+    out: list[dict[str, str]] = []
+    cur: dict[str, str] | None = None
+    for line in text.splitlines():
+        line = line.strip()
+        if re.fullmatch(r'(?:[0-9a-f]{2}:){5}[0-9a-f]{2}', line, re.I):
+            cur = {'mac': line.upper()}
+            out.append(cur)
+        elif cur is not None and '=' in line:
+            key, value = line.split('=', 1)
+            cur[key] = value.strip()
+    return out
+
+
+def parse_net_dev(text: str) -> dict[str, dict[str, int]]:
+    """/proc/net/dev → {iface: {rx_bytes, rx_errs, rx_drop, tx_bytes, tx_errs, tx_drop}}。"""
+    result: dict[str, dict[str, int]] = {}
+    for line in text.splitlines():
+        if ':' not in line:
+            continue
+        name, rest = line.split(':', 1)
+        vals = rest.split()
+        if len(vals) < 12:
+            continue
+        result[name.strip()] = {
+            'rx_bytes': int(vals[0]), 'rx_errs': int(vals[2]), 'rx_drop': int(vals[3]),
+            'tx_bytes': int(vals[8]), 'tx_errs': int(vals[10]), 'tx_drop': int(vals[11]),
+        }
+    return result
+
+
+def parse_tempsensor(text: str) -> int | None:
+    """``/proc/tempsensor`` 的 ``temper value``（摄氏，1℃ 粒度，慢变量）。"""
+    match = re.search(r'temper\s+value:\s*(-?\d+)', text)
+    return int(match.group(1)) if match else None
+
+
+def parse_cpuusage(text: str) -> list[float]:
+    """``/proc/cpuusage`` → 每核占用百分比。"""
+    return [float(p) for _, p in re.findall(r'\[(\d+)\]Usage:\s*([\d.]+)%', text)]
+
+
+def parse_uptime(text: str) -> float | None:
+    match = re.match(r'\s*([\d.]+)', text)
+    return float(match.group(1)) if match else None
+
+
+def parse_arp(text: str) -> dict[str, str]:
+    """``/proc/net/arp`` → {mac: ip}。"""
+    out: dict[str, str] = {}
+    for line in text.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) >= 4 and re.fullmatch(r'(?:[0-9a-f]{2}:){5}[0-9a-f]{2}', parts[3], re.I):
+            out[parts[3].upper()] = parts[0]
+    return out
+
+
+def parse_switch_ports(text: str) -> dict[str, int]:
+    """``switchtst -gpstatics N`` → 关键计数器。"""
+    keep = ('inbytes', 'outbytes', 'inpkts', 'outpkts', 'inerror', 'outerror',
+            'indiscard', 'outdiscard')
+    raw = dict(re.findall(r'Statistics\d\.(\w+)\s*=\s*(\d+)', text))
+    return {k: int(v) for k, v in raw.items() if k in keep}
+
+
+def parse_hostapd_status(text: str) -> dict[str, Any]:
+    """``hostapd_cli -i <iface> status`` → 信道/带宽/各 BSSID 在线数。"""
+    info = dict(re.findall(r'^(\w+)=(.*)$', text, re.M))
+    ssids = {idx: name for idx, name in re.findall(r'ssid\[(\d+)\]=(.*)', text)}
+    counts = {idx: int(v) for idx, v in re.findall(r'num_sta\[(\d+)\]=(\d+)', text)}
+    return {
+        'channel': info.get('channel'),
+        'freq': info.get('freq'),
+        'width': info.get('eht_oper_chwidth') or info.get('he_oper_chwidth'),
+        'max_txpower': info.get('max_txpower'),
+        'ssids': ssids,
+        'stations': counts,
+        'state': info.get('state'),
+    }
+
+
+def parse_iwconfig(text: str) -> dict[str, dict[str, str]]:
+    """``iwconfig`` → {iface: {mode, essid, channel, bitrate}}，用于发现 AP 接口。"""
+    out: dict[str, dict[str, str]] = {}
+    cur = None
+    for line in text.splitlines():
+        head = re.match(r'^(\S+)\s+(?:IEEE|no wireless extensions)', line)
+        if head:
+            cur = head.group(1)
+            if 'no wireless extensions' in line:
+                cur = None
+                continue
+            out[cur] = {}
+            mode = re.search(r'Mode:(\w+)', line)
+            if mode:
+                out[cur]['mode'] = mode.group(1)
+            continue
+        if cur is None:
+            continue
+        for key, pattern in (('mode', r'Mode:(\w+)'),
+                             ('essid', r'ESSID:"([^"]*)"'),
+                             ('channel', r'Channel:(\d+)'),
+                             ('bitrate', r'Bit Rate[=:](\S+)')):
+            m = re.search(pattern, line)
+            if m and key not in out[cur]:
+                out[cur][key] = m.group(1)
+    return out
+
+
+# ------------------------------------------------------------------ 会话 ----
+class TelnetSession:
+    """一条 telnet 连接，串行执行只读命令。"""
+
+    def __init__(self, host: str, username: str, password: str,
+                 port: int = DEFAULT_PORT, timeout: float = DEFAULT_TIMEOUT) -> None:
+        self.host = host
+        self.port = port
+        self.username = username
+        self.password = password
+        self.timeout = timeout
+        self._sock: socket.socket | None = None
+        self._buf = b''
+        self.caps: dict[str, Any] = {}
+
+    # -- 连接 ---------------------------------------------------------
+    def connect(self) -> None:
+        if self._sock is not None:
+            return
+        try:
+            self._sock = socket.create_connection((self.host, self.port), timeout=self.timeout)
+        except OSError as err:
+            raise TelnetError(f'无法连接 {self.host}:{self.port}: {err}') from err
+        self._sock.settimeout(0.4)
+        self._login()
+
+    def close(self) -> None:
+        if self._sock is not None:
+            try:
+                self._sock.close()
+            finally:
+                self._sock = None
+
+    def __enter__(self) -> 'TelnetSession':
+        self.connect()
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self.close()
+
+    # -- 底层读写 -----------------------------------------------------
+    def _read(self, idle: float = READ_IDLE, limit: float = 20.0) -> str:
+        assert self._sock is not None
+        start = last = time.time()
+        while time.time() - start < limit:
+            try:
+                chunk = self._sock.recv(65536)
+                if not chunk:
+                    raise TelnetError('连接被对端关闭')
+                self._buf += chunk
+                last = time.time()
+            except socket.timeout:
+                if time.time() - last > idle:
+                    break
+        raw, self._buf = self._buf, b''
+        return clean(raw)
+
+    def _wait_for(self, patterns: Iterable[bytes], timeout: float = 8.0) -> bytes | None:
+        assert self._sock is not None
+        start = time.time()
+        while time.time() - start < timeout:
+            try:
+                chunk = self._sock.recv(65536)
+                if not chunk:
+                    break
+                self._buf += chunk
+            except socket.timeout:
+                pass
+            for pattern in patterns:
+                if pattern in self._buf:
+                    self._buf = b''
+                    return pattern
+        return None
+
+    def _login(self) -> None:
+        assert self._sock is not None
+        self._wait_for([b'ogin:', b'login:'], timeout=8)
+        self._send(self.username + '\n')
+        got = self._wait_for([b'assword', b'Password'], timeout=8)
+        if got is None:
+            raise TelnetAuthError('未出现口令提示（登录流程与预期不符）')
+        self._send(self.password + '\n')
+        if self._wait_for([b'#', b'$'], timeout=8) is None:
+            raise TelnetAuthError('登录失败：未获得 shell 提示符')
+        self._read(idle=0.3)
+
+    def _send(self, data: str) -> None:
+        assert self._sock is not None
+        try:
+            self._sock.sendall(data.encode('utf-8'))
+        except OSError as err:
+            self.close()
+            raise TelnetError(f'发送失败: {err}') from err
+
+    # -- 命令 ---------------------------------------------------------
+    def run(self, command: str) -> str:
+        """执行单条命令，返回去掉回显的输出。"""
+        return self.run_multi([command])[0]
+
+    def run_multi(self, commands: list[str]) -> list[str]:
+        """一次往返执行多条命令，按设备端 echo 标记切分。
+
+        标记形如 ``M<idx>_<pid>``，在路由器上展开后才出现具体数字，
+        因此不会与命令回显里的 ``M<idx>_$$`` 混淆。标记位于每条命令
+        输出的**末尾**，所以第 idx 段是「上一个标记之后 ~ 本标记之前」。
+        """
+        if not commands:
+            return []
+        self.connect()
+        script = '\n'.join(f'{cmd}; echo "M{idx}_$$"' for idx, cmd in enumerate(commands))
+        self._send(script + '\n')
+        text = self._read(idle=READ_IDLE, limit=max(20.0, 2.0 * len(commands)))
+        self._buf = b''
+
+        marks = list(re.finditer(r'M(\d+)_\d+', text))
+        parts = [''] * len(commands)
+        prev_end = 0
+        for match in marks:
+            idx = int(match.group(1))
+            if idx < len(commands):
+                parts[idx] = self._strip_echo(text[prev_end:match.start()])
+            prev_end = match.end()
+        return parts
+
+    @staticmethod
+    def _strip_echo(section: str) -> str:
+        """去掉开头的提示符与命令回显行。"""
+        lines = section.splitlines()
+        while lines:
+            head = lines[0].strip()
+            if not head or '$$' in head or head.startswith('/ #') or re.fullmatch(r'[\w@:~/-]*#', head):
+                lines.pop(0)
+                continue
+            break
+        return '\n'.join(lines).strip('\n')
+
+    # -- 能力探测 -----------------------------------------------------
+    def detect(self) -> dict[str, Any]:
+        """探测本固件支持哪些接口/表，结果缓存在 ``self.caps``。"""
+        if self.caps:
+            return self.caps
+        iwconfig, tables, ports = self.run_multi([
+            'iwconfig',
+            'sendcmd 1 DB all',
+            "ls /sys/class/net",
+        ])
+        ap_ifaces = [name for name, info in parse_iwconfig(iwconfig).items()
+                     if info.get('mode', '').lower() == 'master']
+        table_names = set(re.findall(r'^\s*\d+\s+(\S+)\s*$', tables, re.M))
+        self.caps = {
+            'ap_ifaces': ap_ifaces,
+            'tables': table_names,
+            'net_ifaces': [x.strip() for x in ports.splitlines() if x.strip()],
+            'has_switchtst': 'switchtst' in self.run_multi(['which switchtst'])[0],
+        }
+        return self.caps
+
+
+# ------------------------------------------------------------ 组合与采集 ----
+def build_clients(access_dev: list[dict[str, str]],
+                  wlan_ad: list[dict[str, str]],
+                  sta_by_iface: dict[str, list[dict[str, str]]]) -> dict[str, dict[str, Any]]:
+    """把三张表按 MAC 合并成一个客户端字典。"""
+    clients: dict[str, dict[str, Any]] = {}
+
+    for row in access_dev:
+        mac = (row.get('MACAddress') or '').upper()
+        if not mac or set(mac) == {'0', ':'}:
+            continue
+        clients[mac] = {
+            'mac': mac,
+            'ip': row.get('IPAddress') or '',
+            'hostname': row.get('HostName') or '',
+            'interface': row.get('Interface') or '',
+            'active': row.get('Active') == '1',
+            'ipv6': row.get('IPV6Address') or '',
+            'last_connection': row.get('LastConnection') or '',
+            'online_time': int(row.get('OnlineTime') or 0),
+            'vendor_class': row.get('VendorClassID') or '',
+        }
+
+    for row in wlan_ad:
+        mac = (row.get('MACAddr') or '').upper()
+        if not mac:
+            continue
+        entry = clients.setdefault(mac, {'mac': mac, 'ip': row.get('IPAddr') or '', 'active': True})
+        entry.update({
+            'ap_view': row.get('WLANViewName') or '',
+            'rssi': _int(row.get('RSSI')),
+            'snr': _int(row.get('SNR')),
+            'mcs': _int(row.get('MCS')),
+            'phy_tx_rate': _int(row.get('TXRate')),
+            'phy_rx_rate': _int(row.get('RXRate')),
+            'wifi_mode': row.get('CurrentMode') or '',
+            'dev_name': row.get('DeviceName') or '',
+            'ipv6': entry.get('ipv6') or row.get('IPV6Addr') or '',
+        })
+
+    for iface, stations in sta_by_iface.items():
+        for station in stations:
+            mac = station.get('mac', '').upper()
+            if not mac:
+                continue
+            entry = clients.setdefault(mac, {'mac': mac, 'ip': '', 'active': True})
+            entry.update({
+                'interface': entry.get('interface') or iface,
+                'sta_signal': _int(station.get('signal')),
+                'sta_rx_bytes': _int(station.get('rx_bytes')),
+                'sta_tx_bytes': _int(station.get('tx_bytes')),
+                'sta_rx_rate': station.get('rx_rate_info') or '',
+                'sta_tx_rate': station.get('tx_rate_info') or '',
+                'connected_time': _int(station.get('connected_time')),
+                'inactive_ms': _int(station.get('inactive_msec')),
+            })
+    return clients
+
+
+def _int(value: Any) -> int | None:
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def collect(session: TelnetSession, full: bool = False,
+            switch_ports: Iterable[int] = (1, 2, 3)) -> dict[str, Any]:
+    """采集一轮数据。``full=False`` 只取 5s 级的快变量。"""
+    caps = session.detect()
+    ap_ifaces: list[str] = caps.get('ap_ifaces') or ['wlan0', 'wlan4']
+    tables: set[str] = caps.get('tables') or set()
+
+    commands = [
+        'sendcmd 1 DB p AccessDev',
+        'sendcmd 1 DB p WLANAD',
+        'sendcmd 1 DB p WANCPPPStatus',
+        *[f'hostapd_cli -i {iface} all_sta' for iface in ap_ifaces],
+        'cat /proc/net/dev',
+        'cat /proc/uptime',
+        'cat /proc/cpuusage',
+        'cat /proc/net/arp',
+        'cat /proc/net/nf_conntrack | wc -l',
+        'cat /proc/tempsensor',
+    ]
+    extra: list[str] = []
+    if full:
+        if 'DHCPSHostInfo' in tables:
+            extra.append('sendcmd 1 DB p DHCPSHostInfo')
+        if 'InterfaceStatus' in tables:
+            extra.append('sendcmd 1 DB p InterfaceStatus')
+        if 'WLANCfg' in tables:
+            extra.append('sendcmd 1 DB p WLANCfg')
+        extra.extend(f'hostapd_cli -i {iface} status' for iface in ap_ifaces)
+        if caps.get('has_switchtst'):
+            extra.extend(f'switchtst -gpstatics {port}' for port in switch_ports)
+
+    outputs = dict(zip(commands + extra, session.run_multi(commands + extra)))
+
+    sta_by_iface = {iface: parse_hostapd(outputs.get(f'hostapd_cli -i {iface} all_sta', ''))
+                    for iface in ap_ifaces}
+    clients = build_clients(parse_db_table(outputs['sendcmd 1 DB p AccessDev']),
+                            parse_db_table(outputs['sendcmd 1 DB p WLANAD']),
+                            sta_by_iface)
+
+    wan_rows = parse_db_table(outputs['sendcmd 1 DB p WANCPPPStatus'])
+    wan = wan_rows[0] if wan_rows else {}
+    snapshot: dict[str, Any] = {
+        'ts': time.time(),
+        'caps': caps,
+        'clients': clients,
+        'wan': {k: wan.get(k) for k in ('LocalIPAddr', 'RemoteIP', 'DNS1', 'DNS2', 'PeerMAC',
+                                        'SessionID', 'MRU', 'OnLineTime', 'ConnStatus')} if wan else {},
+        'counters': parse_net_dev(outputs['cat /proc/net/dev']),
+        'arp': parse_arp(outputs['cat /proc/net/arp']),
+        'uptime': parse_uptime(outputs['cat /proc/uptime']),
+        'cpu': parse_cpuusage(outputs['cat /proc/cpuusage']),
+        'temperature': parse_tempsensor(outputs['cat /proc/tempsensor']),
+        'conntrack': _int(re.sub(r'\D', '', outputs['cat /proc/net/nf_conntrack | wc -l'] or '')),
+    }
+
+    if full:
+        snapshot['dhcp'] = {row.get('MacAddr', '').upper(): row
+                            for row in parse_db_table(outputs.get('sendcmd 1 DB p DHCPSHostInfo', ''))}
+        snapshot['if_status'] = parse_db_table(outputs.get('sendcmd 1 DB p InterfaceStatus', ''))
+        snapshot['wlan_cfg'] = parse_db_table(outputs.get('sendcmd 1 DB p WLANCfg', ''))
+        snapshot['radios'] = {iface: parse_hostapd_status(outputs.get(f'hostapd_cli -i {iface} status', ''))
+                              for iface in ap_ifaces}
+        snapshot['switch_ports'] = {
+            port: parse_switch_ports(outputs.get(f'switchtst -gpstatics {port}', ''))
+            for port in switch_ports
+        }
+    return snapshot
