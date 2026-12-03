@@ -190,6 +190,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._slow_every = max(1, round(max(self.web_interval, 1) / max(1, scan_interval)))
         self._force_web = True   # 首次启动总是拉一次 Web
         self._last_web_probe = 0.0  # Web-only 字段缺失时的限频重试
+        self._last_targeted_probe = 0.0
 
     @property
     def device_name(self) -> str:
@@ -378,6 +379,28 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         data[key] = _deep_merge(data.get(key), patch)
                     except Exception as err:  # noqa: BLE001 - 单个 key 出错不影响整轮
                         _LOGGER.debug("Merging web-only %s failed: %s", key, err)
+
+        # poll_all 里单个 reader 失败会导致这两个字段一直缺；直接定点补一次，
+        # 且与上面的限频共用节奏，避免每 5 秒都去碰 Web 会话。
+        if (missing_web_fields
+                and time.monotonic() - self._last_targeted_probe > 60):
+            self._last_targeted_probe = time.monotonic()
+            if not (data.get("wan", {}).get("wan1", {}) or {}).get("wan_uptime_seconds"):
+                try:
+                    web_wan = await self.hass.async_add_executor_job(self.client.get_wan_status)
+                    patch = _pick_fields(web_wan, WEB_ONLY_FIELDS["wan"])
+                    if patch:
+                        data["wan"] = _deep_merge(data.get("wan"), patch)
+                except (ZTESessionYielded, ZTEAuthError, ZTEConnectionError, ZTECommandError) as err:
+                    _LOGGER.debug("Targeted WAN refresh failed: %s", err)
+            if not (data.get("fwver") or {}).get("ver_date"):
+                try:
+                    web_fw = await self.hass.async_add_executor_job(self.client.get_firmware_date)
+                    patch = _pick_fields(web_fw, ("ver_date",))
+                    if patch:
+                        data["fwver"] = _deep_merge(data.get("fwver"), patch)
+                except (ZTESessionYielded, ZTEAuthError, ZTEConnectionError, ZTECommandError) as err:
+                    _LOGGER.debug("Targeted firmware refresh failed: %s", err)
         return data
 
     async def _web_update(self) -> dict[str, Any]:
