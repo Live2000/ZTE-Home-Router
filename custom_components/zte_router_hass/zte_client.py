@@ -57,6 +57,14 @@ from .const import RECLAIM_GRACE
 
 _LOGGER = logging.getLogger(__name__)
 
+
+def _num_int(value: Any) -> int:
+    """路由器会把数字字段给成 ""/"NaN"/空值；统一按 0 处理，避免抛 ValueError。"""
+    try:
+        return int(float(str(value).strip()))
+    except (TypeError, ValueError):
+        return 0
+
 # RSA public key embedded in the router's web UI (app.*.js -> encodeKey)
 RSA_PUBLIC_KEY = """-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAodPTerkUVCYmv28SOfRV
@@ -533,10 +541,10 @@ class ZTERouterClient:
                         "wan_type": instance.get("WANCTYPE", ""),
                         "status": instance.get("Status", ""),
                         "vlan_id": instance.get("VLANID", "0"),
-                        "rx_bytes": int(float(instance.get("RxBytes", 0) or 0)),
-                        "tx_bytes": int(float(instance.get("TxBytes", 0) or 0)),
-                        "rx_packets": int(float(instance.get("RxPackets", 0) or 0)),
-                        "tx_packets": int(float(instance.get("TxPackets", 0) or 0)),
+                        "rx_bytes": _num_int(instance.get("RxBytes")),
+                        "tx_bytes": _num_int(instance.get("TxBytes")),
+                        "rx_packets": _num_int(instance.get("RxPackets")),
+                        "tx_packets": _num_int(instance.get("TxPackets")),
                     }
                 )
             elif "WANPortStatus" in instance:
@@ -559,7 +567,7 @@ class ZTERouterClient:
                         "dns2": instance.get("DNS2", ""),
                         "dns3": instance.get("DNS3", ""),
                         "mac_address": instance.get("MacAddr", ""),
-                        "wan_uptime_seconds": int(float(instance.get("UpTime", 0) or 0)),
+                        "wan_uptime_seconds": _num_int(instance.get("UpTime")),
                     }
                 )
             if instance.get("IpMode") in ("Both", "IPv6") or "ConnStatus6" in instance:
@@ -569,7 +577,7 @@ class ZTERouterClient:
                     "global_address": instance.get("Gua1", ""),
                     "gateway": instance.get("Gateway6", ""),
                     "ip_mode": instance.get("IpMode", ""),
-                    "uptime_seconds": int(float(instance.get("UpTimeV6", 0) or 0)),
+                    "uptime_seconds": _num_int(instance.get("UpTimeV6")),
                 }
         return wan
 

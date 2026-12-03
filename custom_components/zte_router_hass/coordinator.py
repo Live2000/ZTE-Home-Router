@@ -399,7 +399,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     if patch:
                         data["wan"] = _deep_merge(data.get("wan"), patch)
                         self._web_debug.pop("wan_error", None)
-                except (ZTESessionYielded, ZTEAuthError, ZTEConnectionError, ZTECommandError) as err:
+                except Exception as err:  # noqa: BLE001 - 诊断必须能记录到实体属性
                     self._web_debug["wan_error"] = f"{type(err).__name__}: {err}"
                     _LOGGER.debug("Targeted WAN refresh failed: %s", err)
             if not (data.get("fwver") or {}).get("ver_date"):
@@ -410,7 +410,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     if patch:
                         data["fwver"] = _deep_merge(data.get("fwver"), patch)
                         self._web_debug.pop("fw_error", None)
-                except (ZTESessionYielded, ZTEAuthError, ZTEConnectionError, ZTECommandError) as err:
+                except Exception as err:  # noqa: BLE001 - 诊断必须能记录到实体属性
                     self._web_debug["fw_error"] = f"{type(err).__name__}: {err}"
                     _LOGGER.debug("Targeted firmware refresh failed: %s", err)
         return data

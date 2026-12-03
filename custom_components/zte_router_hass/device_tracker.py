@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, override
 
 from homeassistant.components.device_tracker import ScannerEntity
@@ -51,10 +52,17 @@ async def async_setup_entry(
     registry = er.async_get(hass)
     prefix = f"{entry.entry_id}_tracker_"
     restored: list[ZTEDeviceTracker] = []
+    mac_pattern = re.compile(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$", re.I)
     for reg in er.async_entries_for_config_entry(registry, entry.entry_id):
-        if reg.domain != "device_tracker" or not reg.unique_id.startswith(prefix):
+        if reg.domain != "device_tracker":
             continue
-        mac = reg.unique_id[len(prefix):].lower()
+        uid = (reg.unique_id or "").lower()
+        if mac_pattern.fullmatch(uid):
+            mac = uid
+        elif uid.startswith(prefix):
+            mac = uid[len(prefix):]
+        else:
+            continue
         if not mac or mac in known_macs:
             continue
         known_macs.add(mac)
@@ -80,7 +88,7 @@ class ZTEDeviceTracker(CoordinatorEntity[ZTEDataUpdateCoordinator], ScannerEntit
         super().__init__(coordinator)
         self._attr_device_info = build_device_info(coordinator)
         self._mac = device["mac"]
-        self._attr_unique_id = f"{coordinator.entry.entry_id}_tracker_{self._mac}"
+        self._attr_unique_id = self._mac
         self._update_from_device(device)
 
     def _current_device(self) -> dict[str, Any] | None:

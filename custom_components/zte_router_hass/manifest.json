@@ -16,5 +16,5 @@
     "requests>=2.25.1",
     "cryptography>=3.4"
   ],
-  "version": "1.0.24"
+  "version": "1.0.25"
 }
