@@ -6,7 +6,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41BDF5.svg)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-1.0.38-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
+[![Version](https://img.shields.io/badge/version-1.0.39-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Live2000&repository=ZTE-Home-Router&category=integration)
@@ -43,7 +43,8 @@
 
 | 版本 | 改动 |
 | :-- | :-- |
-| **v1.0.38**（当前） | **修复慢周期字段被快周期置空**：`portfw` / `roam` / `ntp` 仅在慢周期写入，快周期不再覆盖为 `None`。 |
+| **v1.0.39**（当前） | **关闭无意义告警**：移除 NAT 3000 会话告警与 Wi-Fi 接口错误增速告警；NAT 仅在接近 20000 表上限时提醒。 |
+| **v1.0.38** | **修复慢周期字段被快周期置空**：`portfw` / `roam` / `ntp` 仅在慢周期写入，快周期不再覆盖为 `None`。 |
 | **v1.0.37** | **慢周期字段防抖**：Telnet 快周期不再把 `portfw` / `roam` / `ntp` 置空，避免覆盖上一轮数据导致实体短暂 unknown。 |
 | **v1.0.36** | **LAN 设备画像增强**：从 `LaninfoDev` 补充频段 / RSSI / SNR / 父设备 / 终端类型 / 上下行流量，作为 `WLANAD` 与 `hostapd` 的兜底；漫游阈值优先取 `DomainUsed=1` 的域。 |
 | **v1.0.35** | **更多字段下沉到 Telnet**：`DevInfo` 提供型号 / 厂商 / 序列号 / 固件版本；`NatPtMapping` 提供端口转发数；`MultiAPDomain` + `MultiAPMaster` 提供漫游阈值；`SNTP` / `TimeSynInfo` 提供 NTP 状态。 |
