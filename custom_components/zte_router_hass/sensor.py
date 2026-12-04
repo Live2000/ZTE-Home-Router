@@ -44,6 +44,17 @@ def _cpu_core(data: dict[str, Any], index: int) -> float | None:
     return None
 
 
+def _cpu_total(data: dict[str, Any]) -> float | None:
+    """整体 CPU 占用：路由器只有每核数据，这里取各核平均。"""
+    cores = dig(data, "telnet", "cpu") or []
+    if not isinstance(cores, list) or not cores:
+        return None
+    try:
+        return round(sum(float(v) for v in cores) / len(cores), 1)
+    except (TypeError, ValueError):
+        return None
+
+
 def _wifi_errors(data: dict[str, Any], iface: str) -> int | None:
     """接口错误合计（rx_errs + tx_errs）。"""
     rx = dig(data, "telnet", "counters", iface, "rx_errs")
@@ -556,6 +567,24 @@ SENSORS: tuple[ZTESensorDescription, ...] = (
         value_fn=lambda d: _cpu_core(d, 1),
     ),
     ZTESensorDescription(
+        key="cpu_total",
+        translation_key="cpu_total",
+        name="CPU 总占用",
+        icon="mdi:cpu-64-bit",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_cpu_total,
+    ),
+    ZTESensorDescription(
+        key="memory_usage",
+        translation_key="memory_usage",
+        name="内存使用率",
+        icon="mdi:memory",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: dig(d, "telnet", "memory", "usage_percent"),
+    ),
+    ZTESensorDescription(
         key="wifi_2g_errors",
         translation_key="wifi_2g_errors",
         name="2.4GHz 接口错误数",
@@ -667,7 +696,8 @@ async def async_setup_entry(
 
 # 这些实体完全依赖 Telnet；取不到数据时显示 unavailable 而不是 0
 TELNET_ONLY_KEYS = frozenset({
-    "nat_sessions", "cpu_core_1", "cpu_core_2", "wifi_2g_errors", "wifi_5g_errors",
+    "nat_sessions", "cpu_core_1", "cpu_core_2", "cpu_total", "memory_usage",
+    "wifi_2g_errors", "wifi_5g_errors",
     "board_temperature",
     "lan1_rx_bytes", "lan1_tx_bytes", "lan2_rx_bytes", "lan2_tx_bytes",
     "lan3_rx_bytes", "lan3_tx_bytes",

@@ -105,6 +105,8 @@
       "nat_sessions": "NAT sessions",
       "cpu_core_1": "CPU core 1 usage",
       "cpu_core_2": "CPU core 2 usage",
+      "cpu_total": "CPU total usage",
+      "memory_usage": "Memory usage",
       "wifi_2g_errors": "2.4GHz errors",
       "wifi_5g_errors": "5GHz errors",
       "board_temperature": "Board temperature",

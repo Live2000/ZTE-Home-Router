@@ -122,6 +122,24 @@ def parse_cpuusage(text: str) -> list[float]:
     return [float(p) for _, p in re.findall(r'\[(\d+)\]Usage:\s*([\d.]+)%', text)]
 
 
+def parse_free(text: str) -> dict[str, int | float | None]:
+    """BusyBox ``free`` → 内存总量 / 已用 / 可用 / 使用率。"""
+    for line in (text or '').splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and parts[0] == 'Mem:':
+            try:
+                total, used, free = (int(parts[1]), int(parts[2]), int(parts[3]))
+            except ValueError:
+                break
+            return {
+                'total_kb': total,
+                'used_kb': used,
+                'free_kb': free,
+                'usage_percent': round(used / total * 100, 1) if total else None,
+            }
+    return {}
+
+
 def parse_uptime(text: str) -> float | None:
     match = re.match(r'\s*([\d.]+)', text)
     return float(match.group(1)) if match else None
@@ -646,6 +664,7 @@ def collect(session: TelnetSession, full: bool = False,
         'cat /proc/net/dev',
         'cat /proc/uptime',
         'cat /proc/cpuusage',
+        'free',
         'cat /proc/net/arp',
         'cat /proc/net/nf_conntrack | wc -l',
         'cat /proc/tempsensor',
@@ -693,6 +712,7 @@ def collect(session: TelnetSession, full: bool = False,
         'arp': parse_arp(outputs['cat /proc/net/arp']),
         'uptime': parse_uptime(outputs['cat /proc/uptime']),
         'cpu': parse_cpuusage(outputs['cat /proc/cpuusage']),
+        'memory': parse_free(outputs.get('free', '')),
         'temperature': parse_tempsensor(outputs['cat /proc/tempsensor']),
         'conntrack': _int(re.sub(r'\D', '', outputs['cat /proc/net/nf_conntrack | wc -l'] or '')),
     }

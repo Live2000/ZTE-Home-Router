@@ -315,6 +315,7 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "uptime": snapshot.get("uptime"),
                 "temperature": snapshot.get("temperature"),
                 "cpu": snapshot.get("cpu"),
+                "memory": snapshot.get("memory") or {},
                 "conntrack": snapshot.get("conntrack"),
                 "wan": wan,
                 "counters": counters,

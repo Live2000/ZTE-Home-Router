@@ -105,6 +105,8 @@
       "nat_sessions": "NAT 会话数",
       "cpu_core_1": "CPU 核心 1 占用",
       "cpu_core_2": "CPU 核心 2 占用",
+      "cpu_total": "CPU 总占用",
+      "memory_usage": "内存使用率",
       "wifi_2g_errors": "2.4GHz 接口错误数",
       "wifi_5g_errors": "5GHz 接口错误数",
       "board_temperature": "板温",
