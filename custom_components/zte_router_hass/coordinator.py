@@ -301,9 +301,6 @@ class ZTEDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "ver_date": _firmware_date(info.get("firmware_date") or dev_info.get("firmware_date")),
                 "boot_version": dev_info.get("boot_version"),
             }.items() if v is not None},
-            "portfw": snapshot.get("portfw_count"),
-            "roam": snapshot.get("roam"),
-            "ntp": snapshot.get("ntp"),
             **config,
             **{k: v for k, v in wifi.items() if v},
             "wifi_radio": {
