@@ -6,7 +6,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41BDF5.svg)](https://www.home-assistant.io/)
-[![Version](https://img.shields.io/badge/version-1.0.41-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
+[![Version](https://img.shields.io/badge/version-1.0.42-brightgreen.svg)](https://github.com/Live2000/ZTE-Home-Router/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Live2000&repository=ZTE-Home-Router&category=integration)
@@ -43,8 +43,8 @@
 
 | 版本 | 改动 |
 | :-- | :-- |
-| **v1.0.41**（当前） | **新增设备在线 `binary_sensor`**：与 `device_tracker` 并存，状态 `on/off`，避免 HA tile 卡自动渲染小房子 badge。 |
-| **v1.0.40** | **新增 CPU 总占用与内存使用率**：CPU 总占用取各核平均；内存使用率来自 Telnet `free`。 |
+| **v1.0.42**（当前） | **移除 `device_tracker` 平台**：设备在线只保留 `binary_sensor`，减少重复实体和小房子 badge。 |
+| **v1.0.41** | **新增设备在线 `binary_sensor`**：CPU 总占用取各核平均；内存使用率来自 Telnet `free`。 |
 | **v1.0.39** | **关闭无意义告警**：移除 NAT 3000 会话告警与 Wi-Fi 接口错误增速告警；NAT 仅在接近 20000 表上限时提醒。 |
 | **v1.0.38** | **修复慢周期字段被快周期置空**：`portfw` / `roam` / `ntp` 仅在慢周期写入，快周期不再覆盖为 `None`。 |
 | **v1.0.37** | **慢周期字段防抖**：Telnet 快周期不再把 `portfw` / `roam` / `ntp` 置空，避免覆盖上一轮数据导致实体短暂 unknown。 |
